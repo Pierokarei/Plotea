@@ -107,6 +107,31 @@ def system(platform: str = sys.platform) -> str:
     return "linux"
 
 
+def oldest_macos(binaries: list[str]) -> str:
+    """The oldest macOS that every one of these binaries runs on.
+
+    Written in the bundle, it makes macOS say which version Plotea needs;
+    without it an older Mac started Plotea and it died without a word. Read
+    from the files, because it is PyQt6 and SciPy that decide, and they
+    raise it from one release to the next.
+    """
+    from macholib.mach_o import LC_BUILD_VERSION
+    from macholib.MachO import MachO
+
+    oldest = (11, 0)
+    for path in binaries:
+        try:
+            headers = MachO(path).headers
+        except (ValueError, OSError):        # not a Mach-O file
+            continue
+        for header in headers:
+            for load, command, _ in header.commands:
+                if load.cmd == LC_BUILD_VERSION:
+                    minimum = int(command.minos)
+                    oldest = max(oldest, (minimum >> 16, minimum >> 8 & 255))
+    return ".".join(map(str, oldest))
+
+
 def archive_name(number: str, platform: str = sys.platform) -> str:
     kind = system(platform)
     extension = "tar.gz" if kind == "linux" else "zip"

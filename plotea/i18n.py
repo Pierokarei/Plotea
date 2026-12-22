@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 
 #: Each language under its own name: someone who cannot read the current
 #: interface must still recognise theirs in the menu.
@@ -74,6 +75,20 @@ def tr(text: str) -> str:
     if _current == SOURCE or not text:
         return text
     return _catalogue.get(text, text)
+
+
+def shortcuts(text: str) -> str:
+    """`text` with its keyboard shortcuts as this system writes them.
+
+    Qt already turns Ctrl into Command on a Mac: only the texts that spell
+    a shortcut out still named a key that does something else there.
+    """
+    if sys.platform != "darwin":
+        return text
+    for ours, theirs in (("Ctrl+Shift+", "⇧⌘"), ("Ctrl+", "⌘"),
+                         ("Suppr ", "⌫ "), ("Del ", "⌫ ")):
+        text = text.replace(ours, theirs)
+    return text
 
 
 def entries() -> int:

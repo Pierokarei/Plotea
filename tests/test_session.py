@@ -6,13 +6,23 @@ from PyQt6.QtCore import QSettings, QSize
 
 from plotea import resources
 from plotea.ui.main_window import MainWindow
+from plotea.ui.session import SessionMemory, user_settings
 
-# a throwaway settings scope: never touch the real preferences
-QSettings.setDefaultFormat(QSettings.Format.IniFormat)
-SETTINGS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_out")
-os.makedirs(SETTINGS_DIR, exist_ok=True)
-QSettings.setPath(QSettings.Format.IniFormat,
-                  QSettings.Scope.UserScope, SETTINGS_DIR)
+
+def test_the_tests_never_touch_the_real_preferences(closer, monkeypatch,
+                                                    tmp_path):
+    """setDefaultFormat and setPath do not apply to QSettings("Plotea",
+    "Plotea"): the suite used to rewrite the installed Plotea's layout,
+    in the registry on Windows and in its .plist on macOS."""
+    real = QSettings("Plotea", "Plotea").fileName()
+    win = MainWindow()
+    assert win.settings.fileName() != real
+    assert os.environ["PLOTEA_CONFIG_DIR"] in win.settings.fileName()
+    closer(win)
+    monkeypatch.setenv("PLOTEA_CONFIG_DIR", str(tmp_path))
+    assert SessionMemory().settings.fileName().startswith(str(tmp_path))
+    monkeypatch.delenv("PLOTEA_CONFIG_DIR")
+    assert user_settings().fileName() == real      # read only: not written
 
 
 def test_icon_is_drawn_at_every_size():
@@ -88,7 +98,7 @@ def test_last_folder_is_remembered(closer):
 
 
 def test_corrupt_settings_do_not_block_startup(closer):
-    settings = QSettings("Plotea", "Plotea")
+    settings = user_settings()
     settings.setValue("geometry", "ceci n'est pas une geometrie")
     settings.setValue("windowState", 42)
     win = MainWindow()
@@ -101,7 +111,7 @@ def test_layout_saved_on_close(closer):
     win = MainWindow()
     win.resize(1100, 720)
     closer(win)                    # closeEvent must persist the layout
-    assert QSettings("Plotea", "Plotea").value("geometry") is not None
+    assert user_settings().value("geometry") is not None
 
 
 def _run_entry(command: list[str]) -> str:

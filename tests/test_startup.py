@@ -96,6 +96,70 @@ def test_a_project_passed_as_an_argument_is_opened(started, tmp_path):
     assert "manip" in window.windowTitle(), window.windowTitle()
 
 
+def saved_project(tmp_path, name) -> str:
+    project = Project(name=name)
+    project.add_dataset(Dataset(name, pd.DataFrame({"x": [1.0, 2.0]})))
+    return project.save(str(tmp_path / f"{name}.plotea"))
+
+
+def test_a_project_double_clicked_on_a_mac_opens(started, tmp_path):
+    """macOS sends an event, not an argument: before the window is ready
+    when it starts Plotea for it, to the running one otherwise."""
+    from types import SimpleNamespace
+
+    from PyQt6.QtCore import QEvent
+
+    application, window = started
+    window.project.dirty = False
+    opener = app_mod.FileOpener()
+
+    def finder_opens(path):
+        # PyQt builds no QFileOpenEvent; what is read of it is this
+        assert app_mod.Application.event(
+            SimpleNamespace(opener=opener),
+            SimpleNamespace(type=lambda: QEvent.Type.FileOpen,
+                            file=lambda: path)) is True
+        application.processEvents()
+
+    finder_opens(saved_project(tmp_path, "avant"))
+    assert window.project.dataset_names() != ["avant"]     # no window yet
+    opener.serve(window)
+    assert window.project.dataset_names() == ["avant"]
+    finder_opens(saved_project(tmp_path, "pendant"))
+    assert window.project.dataset_names() == ["pendant"]
+    finder_opens(str(tmp_path / "image.png"))
+    assert window.project.dataset_names() == ["pendant"]
+
+
+def test_a_double_click_never_discards_unsaved_work(started, tmp_path,
+                                                    monkeypatch):
+    _, window = started
+    opener = app_mod.FileOpener()
+    window.project.dirty = False
+    opener.serve(window)
+    before = window.project
+    monkeypatch.setattr(window.files, "ask_to_keep_changes", lambda: False)
+    opener.waiting.append(saved_project(tmp_path, "autre"))
+    opener.open_waiting()
+    assert window.project is before
+
+
+def test_a_double_click_waits_for_an_open_dialog(started, tmp_path,
+                                                 monkeypatch):
+    _, window = started
+    window.project.dirty = False
+    opener = app_mod.FileOpener()
+    opener.window = window
+    opener.waiting.append(saved_project(tmp_path, "patient"))
+    monkeypatch.setattr(QApplication, "activeModalWidget",
+                        staticmethod(lambda: window))
+    opener.open_waiting()
+    assert window.project.dataset_names() != ["patient"]
+    monkeypatch.undo()
+    opener.open_waiting()
+    assert window.project.dataset_names() == ["patient"]
+
+
 def test_a_damaged_project_says_so_instead_of_opening_nothing(started,
                                                               tmp_path):
     """It used to be swallowed: an empty window and no explanation."""

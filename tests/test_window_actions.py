@@ -431,8 +431,31 @@ def test_the_shortcuts_are_listed(window, monkeypatch):
     shown = []
     monkeypatch.setattr(QMessageBox, "information",
                         staticmethod(lambda *a, **k: shown.append(a)))
+    monkeypatch.setattr("sys.platform", "win32")
     window.show_shortcuts()
     assert "Ctrl+S" in shown[0][2]
+    # on a Mac the same keys are Command's, and Ctrl+S does nothing
+    monkeypatch.setattr("sys.platform", "darwin")
+    window.show_shortcuts()
+    assert "Ctrl" not in shown[1][2] and "Suppr" not in shown[1][2]
+    assert "⌘S" in shown[1][2] and "⇧⌘C" in shown[1][2]
+
+
+@pytest.mark.parametrize("platform, clears", [("darwin", True),
+                                              ("win32", False)])
+def test_the_delete_key_of_a_mac_clears_cells(monkeypatch, platform, clears):
+    """What a MacBook marks "delete" is the PC's Backspace."""
+    from PyQt6.QtGui import QKeySequence
+
+    from plotea.ui.data_view import DataPanel
+
+    monkeypatch.setattr("sys.platform", platform)
+    panel = DataPanel()
+    keys = {key.toString() for action in panel.actions()
+            for key in action.shortcuts()}
+    panel.deleteLater()
+    assert "Del" in keys
+    assert (QKeySequence("Backspace").toString() in keys) is clears
 
 
 def test_the_log_and_about_windows_do_not_linger(window, monkeypatch):

@@ -19,14 +19,14 @@ en bas de cette page.
    **Exécuter quand même**. Ce message apparaît parce que Plotea n'est pas
    signé par un certificat payant ; il ne revient pas ensuite.
 
-### macOS (puces Apple M1 et suivantes) — `Plotea-{version}-macos.zip`
+### macOS 14.4 ou plus récent (puces Apple M1 et suivantes) — `Plotea-{version}-macos.zip`
 
 1. Ouvrez l'archive : elle donne **`Plotea.app`**. Glissez-la dans le
    dossier **Applications**.
 2. Au premier lancement, macOS refuse d'ouvrir une application qu'Apple n'a
    pas vérifiée. Ouvrez **Réglages Système → Confidentialité et sécurité**,
    descendez jusqu'au message concernant Plotea et cliquez sur
-   **Ouvrir quand même**. Sur macOS 14 ou plus ancien, un clic droit sur
+   **Ouvrir quand même**. Sur macOS 14, un clic droit sur
    Plotea → **Ouvrir** suffit.
 3. Si macOS indique que « Plotea est endommagé », ouvrez le Terminal et
    tapez : `xattr -dr com.apple.quarantine /Applications/Plotea.app`
@@ -73,13 +73,13 @@ the one for your system from the **Assets** list at the bottom of this page.
    **More info**, then **Run anyway**. This message appears because Plotea is
    not signed with a paid certificate; it does not come back afterwards.
 
-### macOS (Apple M1 chips and later) — `Plotea-{version}-macos.zip`
+### macOS 14.4 or later (Apple M1 chips and later) — `Plotea-{version}-macos.zip`
 
 1. Open the archive: it contains **`Plotea.app`**. Drag it into the
    **Applications** folder.
 2. On first launch, macOS refuses to open an application Apple has not
    checked. Open **System Settings → Privacy & Security**, scroll down to the
-   message about Plotea and click **Open Anyway**. On macOS 14 or earlier,
+   message about Plotea and click **Open Anyway**. On macOS 14,
    right-click Plotea → **Open** is enough.
 3. If macOS says "Plotea is damaged", open Terminal and type:
    `xattr -dr com.apple.quarantine /Applications/Plotea.app`

@@ -16,6 +16,9 @@ from PyInstaller.utils.hooks import collect_data_files
 
 ROOT = os.path.abspath(os.getcwd())
 sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+from build_app import oldest_macos  # noqa: E402
+
 from plotea import __version__  # noqa: E402  - the one version number
 ICON_DIR = os.path.join(ROOT, "plotea", "resources")
 
@@ -93,7 +96,9 @@ exe = EXE(
     # traceback that the windowed build can only show in a dialog.
     console=bool(os.environ.get("PLOTEA_CONSOLE")),
     disable_windowed_traceback=False,
-    argv_emulation=sys.platform == "darwin",
+    # the application answers macOS's "open this file" event itself, at the
+    # start as while it runs (plotea.app.Application)
+    argv_emulation=False,
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
@@ -122,6 +127,8 @@ if sys.platform == "darwin":
             "CFBundleShortVersionString": __version__,
             "CFBundleVersion": __version__,
             "NSHighResolutionCapable": True,
+            "LSMinimumSystemVersion": oldest_macos(
+                [source for _, source, _ in a.binaries]),
             "CFBundleDocumentTypes": [{
                 "CFBundleTypeName": "Projet Plotea",
                 "CFBundleTypeExtensions": ["plotea"],

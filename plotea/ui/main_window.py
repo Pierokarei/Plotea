@@ -4,7 +4,7 @@ from __future__ import annotations
 import copy
 import os
 
-from PyQt6.QtCore import QSettings, QSize, Qt, QTimer, QUrl
+from PyQt6.QtCore import QSize, Qt, QTimer, QUrl
 from PyQt6.QtGui import QAction, QActionGroup, QDesktopServices, QKeySequence
 from PyQt6.QtWidgets import (
     QAbstractButton,
@@ -84,7 +84,7 @@ AUTOSAVE_MS = 120_000
 class MainWindow(QMainWindow):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.memory = SessionMemory(QSettings("Plotea", "Plotea"))
+        self.memory = SessionMemory()
         self.settings = self.memory.settings      # still used by the tests
         self.project = Project()
         self.dark = self.memory.dark()
@@ -145,7 +145,7 @@ class MainWindow(QMainWindow):
 
         add = QToolButton()
         tag_icon(add, "plus")
-        add.setToolTip(tr("Nouveau graphique (Ctrl+T)"))
+        add.setToolTip(i18n.shortcuts(tr("Nouveau graphique (Ctrl+T)")))
         add.setAutoRaise(True)
         add.clicked.connect(self.new_plot)
 
@@ -503,12 +503,19 @@ class MainWindow(QMainWindow):
         self.files.update_title()
 
     def _reload_all(self, select_plot: int = 0):
-        """Rebuild every panel around the project that is now in place."""
+        """Rebuild every panel around the project that is now in place.
+
+        Showing a project is not changing it: it stays modified or not, as
+        it came. It used to be marked modified the moment it opened, and
+        closing it untouched asked whether to save.
+        """
+        modified = self.project.dirty
         self.edits.clear()
         self.show_project_tables(select_plot)
         self._sync_tabs(select_plot)
         self._sync_inspector()
-        self.schedule_render()
+        self._render_timer.start()
+        self.project.dirty = modified
         self._update_history_actions()
 
     # ------------------------------------------------------------------
@@ -1028,9 +1035,9 @@ class MainWindow(QMainWindow):
         self._record("Supprimer la table", before)
         message = tr("Table « {name} » supprimée.").format(name=name)
         if moved:
-            message += " " + tr(
+            message += " " + i18n.shortcuts(tr(
                 "{plots} : désormais sur « {table} ». Ctrl+Z pour annuler."
-            ).format(plots=", ".join(moved), table=replacement.name)
+            )).format(plots=", ".join(moved), table=replacement.name)
         self.statusBar().showMessage(message, 8000)
 
     def _on_inspector_dataset(self, name: str):
@@ -1105,6 +1112,9 @@ class MainWindow(QMainWindow):
             panels.insert(to - count, panels.pop(frm - count))
         else:                    # would interleave plots and panels: put back
             self._sync_tabs(frm)
+            return
+        self.project.dirty = True              # the order is saved
+        self._update_title()
 
     def _tab_menu(self, pos):
         index = self.tabbar.tabAt(pos)
@@ -1199,6 +1209,8 @@ class MainWindow(QMainWindow):
         if panel is not None:
             self.tabbar.setTabText(self.tabbar.currentIndex(),
                                    self._panel_tab_text(panel))
+            self.project.dirty = True
+            self._update_title()
 
     def duplicate_plot(self):
         spec = self.current_spec()
@@ -1679,7 +1691,7 @@ class MainWindow(QMainWindow):
     def show_shortcuts(self):
         QMessageBox.information(
             self, tr("Raccourcis clavier"),
-            tr("Ctrl+O        Importer des données\n"
+            i18n.shortcuts(tr("Ctrl+O        Importer des données\n"
             "Ctrl+Shift+O  Ouvrir un projet\n"
             "Ctrl+S        Enregistrer le projet\n"
             "Ctrl+E        Exporter la figure\n"
@@ -1688,7 +1700,7 @@ class MainWindow(QMainWindow):
             "F2            Renommer le graphique\n"
             "Ctrl+C / V    Copier / coller dans le tableau\n"
             "Ctrl+Shift+C  Copier la figure en PNG\n"
-            "Suppr         Effacer les cellules sélectionnées"))
+            "Suppr         Effacer les cellules sélectionnées")))
 
     def closeEvent(self, event):
         # The same question as Ctrl+N and Ouvrir, asked by the same code:

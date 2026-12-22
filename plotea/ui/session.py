@@ -10,6 +10,23 @@ import os
 
 from PyQt6.QtCore import QSettings
 
+from ..core.project import config_dir
+
+
+def user_settings() -> QSettings:
+    """The preferences store: the system's, or a file of our own.
+
+    QSettings(organisation, application) always means the system's store -
+    the registry, a .plist - whatever setDefaultFormat and setPath were told
+    before: the tests believed themselves isolated and rewrote the layout
+    and recent projects of the installed Plotea. PLOTEA_CONFIG_DIR now moves
+    the preferences along with everything else it already moved.
+    """
+    if os.environ.get("PLOTEA_CONFIG_DIR"):
+        return QSettings(os.path.join(config_dir(), "plotea.ini"),
+                         QSettings.Format.IniFormat)
+    return QSettings("Plotea", "Plotea")
+
 
 class SessionMemory:
     """Window layout, recent projects and the folder of the last file."""
@@ -18,7 +35,7 @@ class SessionMemory:
     RECENT_MAX = 8
 
     def __init__(self, settings: QSettings | None = None):
-        self.settings = settings or QSettings("Plotea", "Plotea")
+        self.settings = settings or user_settings()
 
     # -- window layout --------------------------------------------------
     def layout(self) -> tuple:

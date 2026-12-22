@@ -1,6 +1,8 @@
 """Spreadsheet panel: dataset list + editable table backed by a DataFrame."""
 from __future__ import annotations
 
+import sys
+
 import numpy as np
 import pandas as pd
 from PyQt6.QtCore import QAbstractTableModel, QModelIndex, Qt, pyqtSignal
@@ -23,7 +25,7 @@ from PyQt6.QtWidgets import (
 )
 
 from ..core.dataset import Dataset
-from ..i18n import tr
+from ..i18n import shortcuts, tr
 from .widgets import follow_sections, tag_icon
 
 
@@ -253,7 +255,7 @@ class DataPanel(QWidget):
         bar.setSpacing(4)
         for name, icon, tip, slot in (
                 (tr("Importer"), "import",
-                 tr("Importer CSV / Excel (Ctrl+O)"),
+                 shortcuts(tr("Importer CSV / Excel (Ctrl+O)")),
                  self.importRequested.emit),
                 (tr("Nouvelle"), "table", tr("Nouvelle table vierge"),
                  self.addTableRequested.emit),
@@ -305,7 +307,11 @@ class DataPanel(QWidget):
         paste.triggered.connect(self.paste_clipboard)
         self.addAction(paste)
         delete = QAction(self)
-        delete.setShortcut(QKeySequence.StandardKey.Delete)
+        keys = [QKeySequence(QKeySequence.StandardKey.Delete)]
+        if sys.platform == "darwin":
+            # the key a MacBook marks "delete" is the PC's Backspace
+            keys.append(QKeySequence(Qt.Key.Key_Backspace))
+        delete.setShortcuts(keys)
         delete.triggered.connect(self._clear_selection)
         self.addAction(delete)
 

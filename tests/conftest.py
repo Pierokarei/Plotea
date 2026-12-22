@@ -33,12 +33,8 @@ OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_out")
 os.makedirs(OUT, exist_ok=True)
 EXAMPLES = os.path.join(ROOT, "examples")
 
-from PyQt6.QtCore import QEvent, QSettings  # noqa: E402
+from PyQt6.QtCore import QEvent  # noqa: E402
 from PyQt6.QtWidgets import QApplication  # noqa: E402
-
-# Preferences must never leak into the real ones while testing.
-QSettings.setDefaultFormat(QSettings.Format.IniFormat)
-QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, OUT)
 
 #: One application for the whole session; Qt allows no more.
 app = QApplication.instance() or QApplication([])

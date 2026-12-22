@@ -52,6 +52,7 @@ class EditHistory(QObject):
         """Start (or extend) a burst of edits recorded as one undo step."""
         if self.restoring:
             return
+        self.window.project.dirty = True
         if self._burst_base is None:
             self._burst_base = self.capture(deep)
             self._burst_label = label
@@ -70,6 +71,9 @@ class EditHistory(QObject):
         """Record a single, immediate action."""
         if self.restoring:
             return
+        # what can be undone has changed the project: marked here, where
+        # every action passes, rather than in each of them
+        self.window.project.dirty = True
         self.commit_burst()
         self.history.push(label, before, self.capture(deep))
         self.update_actions()
@@ -94,6 +98,8 @@ class EditHistory(QObject):
             window.show_project_tables(snapshot.current_plot)
             window._sync_tabs(snapshot.current_plot)
             window._sync_inspector()
+            # undone after a save, the project is no longer the file
+            window.project.dirty = True
             window._render_now()
         finally:
             self.restoring = False

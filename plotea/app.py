@@ -5,7 +5,14 @@ import os
 import sys
 import traceback
 
-from PyQt6.QtCore import QEvent, QLibraryInfo, QLocale, Qt, QTranslator
+from PyQt6.QtCore import (
+    QEvent,
+    QLibraryInfo,
+    QLocale,
+    Qt,
+    QTimer,
+    QTranslator,
+)
 from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import QApplication
 
@@ -208,6 +215,59 @@ def _excepthook(exc_type, exc, tb):
         pass
 
 
+class FileOpener:
+    """The projects macOS asks Plotea to open, kept until it can."""
+
+    def __init__(self):
+        self.window = None
+        self.waiting = []
+
+    def receive(self, path: str):
+        if path.lower().endswith(".plotea"):
+            self.waiting.append(path)
+            if self.window is not None:
+                # not inside the event itself: opening may ask a question
+                QTimer.singleShot(0, self.open_waiting)
+
+    def serve(self, window):
+        """The window is ready: give it what arrived before it."""
+        self.window = window
+        self.open_waiting()
+
+    def open_waiting(self):
+        if not self.waiting:
+            return
+        if QApplication.activeModalWidget() is not None:
+            QTimer.singleShot(300, self.open_waiting)    # a dialog is open
+            return
+        # one window, one project: of several files, the last one
+        path = self.waiting[-1]
+        self.waiting.clear()
+        self.window.raise_()
+        self.window.activateWindow()
+        if self.window.files.ask_to_keep_changes():
+            self.window.load_project(path)
+
+
+class Application(QApplication):
+    """Qt's application, which also opens what macOS hands it.
+
+    A project double-clicked in the Finder, or dropped on the Dock icon, is
+    not passed on the command line: macOS sends an event, to the Plotea
+    already running if there is one. Unanswered, the double-click did
+    nothing at all.
+    """
+
+    # on the class: an event may arrive while Qt is still starting
+    opener = FileOpener()
+
+    def event(self, event) -> bool:
+        if event.type() == QEvent.Type.FileOpen:
+            self.opener.receive(event.file())
+            return True
+        return super().event(event)
+
+
 def build(argv: list[str]) -> tuple:
     """Everything up to the event loop, as (application, window).
 
@@ -223,7 +283,7 @@ def build(argv: list[str]) -> tuple:
         Qt.ApplicationAttribute.AA_DontCreateNativeWidgetSiblings, True)
     # Qt allows one application object per process; a test session, or an
     # embedding host, already has one.
-    app = QApplication.instance() or QApplication(argv)
+    app = QApplication.instance() or Application(argv)
     app.setApplicationName(APP_NAME)
     app.setApplicationVersion(VERSION)
     app.setOrganizationName("Plotea")
@@ -231,12 +291,9 @@ def build(argv: list[str]) -> tuple:
     steady_tooltips(app)
 
     # before the first widget: every caption is read at construction
-    from PyQt6.QtCore import QSettings
-
     from . import i18n
     from .ui.session import SessionMemory
-    language = i18n.set_language(
-        choose_language(SessionMemory(QSettings("Plotea", "Plotea"))))
+    language = i18n.set_language(choose_language(SessionMemory()))
     install_language(app, language)
     app.setDesktopFileName("plotea")       # Wayland / GNOME task switcher
     app.setWindowIcon(app_icon())
@@ -317,6 +374,8 @@ def main(argv: list[str] | None = None) -> int:
 
     offer_recovery(window)
     open_arguments(window, argv)
+    if isinstance(app, Application):
+        app.opener.serve(window)
     # here, not in the window: tests and the self-test never ask the network
     window.updates.on_startup()
     code = app.exec()

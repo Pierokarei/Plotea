@@ -52,6 +52,21 @@ def test_the_version_is_one_a_tag_can_match():
     assert re.fullmatch(r"\d+\.\d+\.\d+", __version__), __version__
 
 
+@pytest.mark.skipif(sys.platform != "darwin", reason="binaires Mach-O")
+def test_the_bundle_says_which_macos_it_needs(tmp_path):
+    """The highest minimum of its libraries, never lower than the first
+    macOS on these chips; a file that is no binary is passed over."""
+    from PyQt6 import QtCore
+
+    text = tmp_path / "notes.txt"
+    text.write_text("rien")
+    assert build_app.oldest_macos([str(text)]) == "11.0"
+    found = build_app.oldest_macos([str(text), QtCore.__file__])
+    assert re.fullmatch(r"\d+\.\d+", found)
+    assert float(found) >= 11.0
+    assert '"LSMinimumSystemVersion": oldest_macos(' in read("plotea.spec")
+
+
 # --------------------------------------------------------------------------
 # Archives
 # --------------------------------------------------------------------------

@@ -111,7 +111,7 @@ pile scientifique.
 | Système | Archive | Au premier lancement |
 |---|---|---|
 | Windows 10 / 11 | `Plotea-<version>-windows.zip` | **Extraire tout**, puis lancer `Plotea\Plotea.exe`. Au message « Windows a protégé votre ordinateur » : **Informations complémentaires → Exécuter quand même**. |
-| macOS (puces Apple M1 et suivantes) | `Plotea-<version>-macos.zip` | Glisser `Plotea.app` dans Applications. Au refus de macOS : **Réglages Système → Confidentialité et sécurité → Ouvrir quand même** (clic droit → **Ouvrir** sur macOS 14 ou plus ancien). |
+| macOS 14.4 ou plus récent (puces Apple M1 et suivantes) | `Plotea-<version>-macos.zip` | Glisser `Plotea.app` dans Applications. Au refus de macOS : **Réglages Système → Confidentialité et sécurité → Ouvrir quand même** (clic droit → **Ouvrir** sur macOS 14). |
 | Linux (Ubuntu 24.04 ou plus récent) | `Plotea-<version>-linux.tar.gz` | `tar xzf` l'archive, puis lancer `./Plotea/Plotea`. |
 
 Ces avertissements viennent de ce que Plotea n'est pas signé par un
@@ -177,7 +177,10 @@ python -m plotea
   Ubuntu). Les polices Helvetica/Arial sont remplacées automatiquement par
   Nimbus Sans ou Liberation Sans ; pour un rendu identique aux revues,
   installez `fonts-liberation`.
-- **macOS** — rien de particulier. Helvetica n'y existe que sous forme de
+- **macOS** — les raccourcis `Ctrl` de cette page se font avec `⌘`. Pour
+  construire l'application, les outils d'Apple doivent être utilisables : si
+  `lipo` ou `git` réclament la licence de Xcode, acceptez-la avec
+  `sudo xcodebuild -license`. Helvetica n'y existe que sous forme de
   collection système (`.ttc`), que matplotlib ne lit pas de façon fiable :
   Plotea emploie Arial, aux métriques identiques.
 - **Windows** — Arial est utilisée à la place de Helvetica (métriques
@@ -509,8 +512,8 @@ publié) et le test qui vérifie que Plotea la calcule correctement.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # série rapide, sans fenêtre : 632 tests, ~1 min 30
-pytest                      # 915 tests, environ 8 minutes
+pytest -m "not gui"         # série rapide, sans fenêtre : 635 tests, ~1 min 30
+pytest                      # 939 tests, environ 8 minutes
 pytest tests/test_anova.py  # une seule suite
 pytest -k paired            # un seul sujet (les tests appariés)
 ```
@@ -551,6 +554,7 @@ avant chaque commit, et la CI lance toujours la suite complète.
 | `test_dialogs.py` | dialogues d'import, d'export et de transformation |
 | `test_project_files.py` | ouverture et enregistrement des projets |
 | `test_recovery.py` | copie de secours, abandons protégés, projets récents |
+| `test_modified_mark.py` | un projet est marqué modifié quand il a changé, et seulement alors |
 | `test_safe_saving.py` | enregistrement tout ou rien (processus tué en pleine écriture), versions précédentes et leur conservation |
 | `test_session.py` | icône, disposition mémorisée, dernier dossier |
 | `test_updates.py` | nouvelles versions : accord demandé d'abord, une fois par jour, jamais de réseau dans les tests |

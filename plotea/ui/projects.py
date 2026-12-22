@@ -52,6 +52,7 @@ class ProjectFiles(QObject):
             window.project.add_plot(PlotSpec(
                 name=tr("Graphique {number}").format(number=1),
                 dataset=window.project.datasets[0].name))
+        window.project.dirty = False         # nothing of the user's yet
         window._reload_all(select_plot=0)
         self.update_title()
 
@@ -170,6 +171,7 @@ class ProjectFiles(QObject):
             return False
         if not window.project.plots:
             window.project.add_plot(PlotSpec())
+            window.project.dirty = False      # Plotea's addition, not theirs
         window._reload_all(0)
         self.update_title()
         window.memory.remember_project(path)

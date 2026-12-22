@@ -104,7 +104,7 @@ scientific stack.
 | System | Archive | On first launch |
 |---|---|---|
 | Windows 10 / 11 | `Plotea-<version>-windows.zip` | **Extract All**, then run `Plotea\Plotea.exe`. At "Windows protected your PC": **More info → Run anyway**. |
-| macOS (Apple M1 chips and later) | `Plotea-<version>-macos.zip` | Drag `Plotea.app` into Applications. When macOS refuses: **System Settings → Privacy & Security → Open Anyway** (right-click → **Open** on macOS 14 or earlier). |
+| macOS 14.4 or later (Apple M1 chips and later) | `Plotea-<version>-macos.zip` | Drag `Plotea.app` into Applications. When macOS refuses: **System Settings → Privacy & Security → Open Anyway** (right-click → **Open** on macOS 14). |
 | Linux (Ubuntu 24.04 or newer) | `Plotea-<version>-linux.tar.gz` | `tar xzf` the archive, then run `./Plotea/Plotea`. |
 
 These warnings appear because Plotea is not signed with a paid certificate;
@@ -168,7 +168,9 @@ python -m plotea
   `sudo apt install libxcb-cursor0 libxkbcommon-x11-0` (Debian / Ubuntu).
   Helvetica and Arial are replaced automatically by Nimbus Sans or Liberation
   Sans; for output identical to the journals', install `fonts-liberation`.
-- **macOS**: nothing special. Helvetica only ships as a system font
+- **macOS**: the `Ctrl` shortcuts of this page are made with `⌘`. Building the
+  application needs Apple's tools: if `lipo` or `git` ask for the Xcode
+  license, accept it with `sudo xcodebuild -license`. Helvetica only ships as a system font
   collection (`.ttc`), which matplotlib does not read reliably: Plotea uses
   Arial, whose metrics are identical.
 - **Windows**: Arial is used in place of Helvetica (identical metrics).
@@ -493,8 +495,8 @@ dataset) and the test that checks Plotea computes it correctly.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # quick run, no window: 632 tests, ~1 min 30
-pytest                      # 915 tests, about 8 minutes
+pytest -m "not gui"         # quick run, no window: 635 tests, ~1 min 30
+pytest                      # 939 tests, about 8 minutes
 pytest tests/test_anova.py  # a single suite
 pytest -k paired            # a single topic (paired tests)
 ```
@@ -535,6 +537,7 @@ commit, and the CI always runs the whole suite.
 | `test_dialogs.py` | import, export and transform dialogs |
 | `test_project_files.py` | opening and saving projects |
 | `test_recovery.py` | backup copy, guarded discards, recent projects |
+| `test_modified_mark.py` | a project is marked modified when it changed, and only then |
 | `test_safe_saving.py` | all-or-nothing saving (process killed mid-write), earlier versions and how long they are kept |
 | `test_session.py` | icon, remembered layout, last folder |
 | `test_updates.py` | new versions: consent asked first, once a day, never the network in tests |
