@@ -468,7 +468,8 @@ def test_the_band_of_a_fit(model):
     ours = fitting.fit(df["X"], df["Y"], model)
     half = script_parts.confidence_band(
         fitting.MODELS[model].func, ours.x_fit,
-        {"params": ours.popt, "cov": ours.pcov, "df": ours.dof})
+        {"params": ours.popt, "cov": ours.pcov, "df": ours.dof,
+         "scale": ours.sizes})
     np.testing.assert_allclose(half, ours.ci_high - ours.y_fit, rtol=1e-6)
 
 

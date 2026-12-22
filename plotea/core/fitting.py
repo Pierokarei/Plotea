@@ -58,9 +58,8 @@ def _mm(x, vmax, km):
 
 def _hill4(x, bottom, top, ec50, hill):
     """4-parameter logistic on a linear X (concentration)."""
-    ec50 = np.clip(ec50, 1e-12, None)
-    return bottom + (top - bottom) / (1.0 + (ec50 / np.clip(x, 1e-12, None))
-                                      ** hill)
+    return _hill4_log(np.log10(np.clip(x, 1e-300, None)), bottom, top,
+                      np.log10(np.clip(ec50, 1e-300, None)), hill)
 
 
 def _hill4_log(x, bottom, top, logec50, hill):
@@ -83,12 +82,12 @@ def _hill5_log(x, bottom, top, logec50, hill, s):
 
 def _hill5(x, bottom, top, ec50, hill, s):
     """The same on a linear X (concentration)."""
-    return _hill5_log(np.log10(np.clip(x, 1e-12, None)), bottom, top,
-                      np.log10(np.clip(ec50, 1e-12, None)), hill, s)
+    return _hill5_log(np.log10(np.clip(x, 1e-300, None)), bottom, top,
+                      np.log10(np.clip(ec50, 1e-300, None)), hill, s)
 
 
 def _gauss(x, amp, mu, sigma, offset):
-    sigma = np.clip(np.abs(sigma), 1e-12, None)
+    sigma = np.clip(np.abs(sigma), 1e-150, None)
     return amp * np.exp(-0.5 * ((x - mu) / sigma) ** 2) + offset
 
 
@@ -125,6 +124,18 @@ class Model:
     ordered: bool = False
     # several starting points, for the curves one guess does not find
     starts: object = None
+    #: what each parameter is measured in: (power of the X unit, of the Y
+    #: unit). An EC50 is an X (1, 0), a plateau a Y (0, 1), a rate 1/X.
+    units: tuple = ()
+
+    @property
+    def bounded(self) -> bool:
+        return bool(np.any(np.isfinite(self.bounds[0]))
+                    or np.any(np.isfinite(self.bounds[1])))
+
+    def sizes(self, x_unit: float, y_unit: float) -> np.ndarray:
+        """One of each parameter's units, in the units of the table."""
+        return np.array([x_unit ** i * y_unit ** j for i, j in self.units])
 
     def named(self, popt, pcov=None):
         """The parameters, and their covariance, as their names mean them."""
@@ -144,9 +155,109 @@ def _g_lin(x, y):
     return [a, float(np.mean(y) - a * np.mean(x))]
 
 
+def _rates(x) -> np.ndarray:
+    """The rates worth trying on these X: from a curve hardly bent over the
+    whole range to one that is over by the second point."""
+    steps = np.diff(np.unique(x))
+    if not steps.size:
+        return np.array([])
+    slow, fast = 0.05 / np.ptp(x), 10.0 / steps.min()
+    count = min(int(8 * np.log10(fast / slow)) + 2, 80)
+    rates = np.geomspace(slow, fast, count)
+    return np.concatenate([rates, -rates])
+
+
+def _best_shape(y, shapes) -> tuple:
+    """(what gave it, its coefficients) of the shape that, stretched and
+    moved, comes nearest to the points. `shapes` yields (key, columns)."""
+    best = (np.inf, None, None)
+    for key, columns in shapes:
+        matrix = np.column_stack(columns)
+        found = np.linalg.lstsq(matrix, y, rcond=None)[0]
+        cost = float(np.sum((y - matrix @ found) ** 2))
+        if cost < best[0]:
+            best = (cost, key, found)
+    return best[1], best[2]
+
+
+def _exponential(x, y):
+    """(amplitude at X = 0, rate, plateau) of the A·e^(-rate·x) + plateau
+    nearest to the points, or None."""
+    def shapes():
+        for rate in _rates(x):           # 1 at the end where it is highest
+            origin = x.min() if rate > 0 else x.max()
+            yield (rate, origin), (np.exp(-rate * (x - origin)),
+                                   np.ones_like(x))
+    key, found = _best_shape(y, shapes())
+    if key is None:
+        return None
+    rate, origin = key
+    return found[0] * np.exp(np.clip(rate * origin, -600, 600)), rate, \
+        found[1]
+
+
+def _starts_growth(x, y, sigma):
+    found, starts = _exponential(x, y), [MODELS["exp_growth"].guess(x, y)]
+    if found:
+        starts.append([found[0], -found[1], found[2]])
+    return starts
+
+
+def _starts_decay(x, y, sigma):
+    found, starts = _exponential(x, y), [MODELS["exp_decay"].guess(x, y)]
+    if found:
+        starts.append([found[0] + found[2], found[1], found[2]])
+    return starts
+
+
+def _starts_sigmoid(x, y, sigma):
+    def shapes():
+        for middle in np.unique(np.quantile(x, np.linspace(0, 1, 13))):
+            for rate in _rates(x):
+                yield (middle, rate), (_sigmoid(x, 1.0, middle, rate),)
+    key, found = _best_shape(y, shapes())
+    starts = [MODELS["sigmoid"].guess(x, y)]
+    return starts + ([[found[0], *key]] if key else [])
+
+
+def _starts_gaussian(x, y, sigma):
+    """A peak or a hollow, wide or narrow."""
+    wide = float(np.std(x) or 1.0)
+    reach = float(np.ptp(y) or 1.0)
+    return [[sign * reach, float(x[at]), width, float(base)]
+            for width in (wide, wide / 5)
+            for sign, at, base in ((1, np.argmax(y), np.min(y)),
+                                   (-1, np.argmin(y), np.max(y)))]
+
+
 #: Asymmetries searched. Beyond, the curve no longer changes: S and the
 #: slope trade against each other, and any value would do.
 S_LOW, S_HIGH = 0.05, 20.0
+
+
+def _starts4(linear: bool):
+    """The usual guess, then the half-way dose and the slope that come
+    nearest to the points: a guess at the median dose may wander off to an
+    EC50 below zero, which no dose is."""
+    key = "hill4" if linear else "hill4_log"
+
+    def starts(x, y, sigma):
+        logs = np.log10(np.clip(x, 1e-300, None)) if linear else x
+        doses = logs[x > 0] if linear else logs
+
+        def shapes():
+            for middle in np.linspace(doses.min(), doses.max(), 15):
+                for hill in (-8, -4, -2, -1, -0.5, 0.5, 1, 2, 4, 8):
+                    yield (middle, hill), (
+                        np.ones_like(y),
+                        _hill4_log(logs, 0.0, 1.0, middle, hill))
+        found = [MODELS[key].guess(x, y)]
+        if doses.size:
+            (middle, hill), (base, reach) = _best_shape(y, shapes())
+            found.append([base, base + reach,
+                          10.0 ** middle if linear else middle, hill])
+        return found
+    return starts
 
 
 def _starts5(symmetric: str):
@@ -155,11 +266,11 @@ def _starts5(symmetric: str):
     def starts(x, y, sigma):
         model = MODELS[symmetric]
         try:
-            popt = _optimise(model, x, y, model.guess(x, y), sigma)
+            popt, _ = _best(model, x, y, sigma)
         except Exception:
             popt = np.array(model.guess(x, y), dtype=float)
         popt, _ = model.named(popt)
-        found = [[*popt, s] for s in (1.0, 0.3, 3.0)]
+        found = [[*popt, s] for s in (1.0, 0.3, 3.0, 12.0)]
         rising = np.polyfit(np.argsort(np.argsort(x)), y, 1)[0] >= 0
         guess = model.guess(x, y)
         return found + [[*guess[:3], 1.0 if rising else -1.0, 1.0]]
@@ -170,45 +281,49 @@ MODELS: dict[str, Model] = {
     "none": Model("none", "Aucun", None, [], None, ""),
     "linear": Model(
         "linear", "Linéaire (y = ax + b)", _lin, ["a", "b"], _g_lin,
-        "y = {a:.4g}x + {b:.4g}"),
+        "y = {a:.4g}x + {b:.4g}", units=((-1, 1), (0, 1))),
     "poly2": Model(
         "poly2", "Polynôme degré 2", _poly2, ["a", "b", "c"],
         lambda x, y: [1.0, 1.0, float(np.mean(y))],
-        "y = {a:.4g}x2 + {b:.4g}x + {c:.4g}"),
+        "y = {a:.4g}x2 + {b:.4g}x + {c:.4g}", units=((-2, 1), (-1, 1), (0, 1))),
     "poly3": Model(
         "poly3", "Polynôme degré 3", _poly3, ["a", "b", "c", "d"],
         lambda x, y: [1.0, 1.0, 1.0, float(np.mean(y))],
-        "y = {a:.4g}x3 + {b:.4g}x2 + {c:.4g}x + {d:.4g}"),
+        "y = {a:.4g}x3 + {b:.4g}x2 + {c:.4g}x + {d:.4g}", units=((-3, 1), (-2, 1), (-1, 1), (0, 1))),
     "exp_growth": Model(
         "exp_growth", "Croissance exponentielle", _exp_growth,
         ["a", "k", "c"],
         lambda x, y: [float(np.ptp(y) or 1.0), 0.1, float(np.min(y))],
-        "y = {a:.4g}e^({k:.4g}x) + {c:.4g}"),
+        "y = {a:.4g}e^({k:.4g}x) + {c:.4g}", starts=_starts_growth,
+        units=((0, 1), (-1, 0), (0, 1))),
     "exp_decay": Model(
         "exp_decay", "Décroissance exponentielle (1 phase)", _exp_decay,
         ["Y0", "k", "Plateau"],
         lambda x, y: [float(np.max(y)), 0.5, float(np.min(y))],
-        "y = ({Y0:.4g} - {Plateau:.4g})e^(-{k:.4g}x) + {Plateau:.4g}"),
+        "y = ({Y0:.4g} - {Plateau:.4g})e^(-{k:.4g}x) + {Plateau:.4g}",
+        starts=_starts_decay, units=((0, 1), (-1, 0), (0, 1))),
     "log": Model(
         "log", "Logarithmique (y = a ln x + b)", _log, ["a", "b"],
         lambda x, y: [1.0, float(np.mean(y))],
-        "y = {a:.4g} ln(x) + {b:.4g}"),
+        "y = {a:.4g} ln(x) + {b:.4g}", units=((0, 1), (0, 1))),
     "power": Model(
         "power", "Puissance (y = a x^b)", _power, ["a", "b"],
         lambda x, y: [float(np.mean(np.abs(y)) or 1.0), 1.0],
-        "y = {a:.4g} x^{b:.4g}"),
+        "y = {a:.4g} x^{b:.4g}", units=((0, 1), (0, 0))),
     "michaelis": Model(
         "michaelis", "Michaelis-Menten", _mm, ["Vmax", "Km"],
         lambda x, y: [float(np.max(y)), float(np.median(x) or 1.0)],
         "y = {Vmax:.4g}x / ({Km:.4g} + x)",
-        bounds=(0, np.inf)),
+        bounds=(0, np.inf), units=((0, 1), (1, 0))),
     "hill4": Model(
         "hill4", "Dose-réponse 4PL (X linéaire)", _hill4,
         ["Bas", "Haut", "EC50", "Hill"],
         lambda x, y: [float(np.min(y)), float(np.max(y)),
                       float(np.median(x[x > 0]) if np.any(x > 0) else 1.0), 1.0],
         "y = {Bas:.4g} + ({Haut:.4g} - {Bas:.4g}) / (1 + (EC50/x)^{Hill:.3g}),"
-        " EC50 = {EC50:.4g}", writing=_swap_plateaus, ordered=True),
+        " EC50 = {EC50:.4g}", writing=_swap_plateaus, ordered=True,
+        starts=_starts4(linear=True),
+        units=((0, 1), (0, 1), (1, 0), (0, 0))),
     "hill4_log": Model(
         "hill4_log", "Dose-réponse 4PL (X = log concentration)",
         _hill4_log, ["Bas", "Haut", "logEC50", "Hill"],
@@ -216,15 +331,18 @@ MODELS: dict[str, Model] = {
                       float(np.median(x)), 1.0],
         "y = {Bas:.4g} + ({Haut:.4g} - {Bas:.4g}) /"
         " (1 + 10^(({logEC50:.4g} - x) x {Hill:.3g}))",
-        writing=_swap_plateaus, ordered=True),
+        writing=_swap_plateaus, ordered=True,
+        starts=_starts4(linear=False),
+        units=((0, 1), (0, 1), (0, 0), (0, 0))),
     "hill5": Model(
         "hill5", "Dose-réponse 5PL asymétrique (X linéaire)", _hill5,
         ["Bas", "Haut", "EC50", "Hill", "S"], None,
         "y = {Bas:.4g} + ({Haut:.4g} - {Bas:.4g}) /"
         " (1 + (Xb/x)^{Hill:.3g})^{S:.3g}, EC50 = {EC50:.4g}",
-        bounds=([-np.inf, -np.inf, 1e-12, -np.inf, S_LOW],
+        bounds=([-np.inf, -np.inf, 0.0, -np.inf, S_LOW],
                 [np.inf, np.inf, np.inf, np.inf, S_HIGH]),
-        ordered=True, starts=_starts5("hill4")),
+        ordered=True, starts=_starts5("hill4"),
+        units=((0, 1), (0, 1), (1, 0), (0, 0), (0, 0))),
     "hill5_log": Model(
         "hill5_log", "Dose-réponse 5PL asymétrique (X = log concentration)",
         _hill5_log, ["Bas", "Haut", "logEC50", "Hill", "S"], None,
@@ -233,18 +351,21 @@ MODELS: dict[str, Model] = {
         " logEC50 = {logEC50:.4g}",
         bounds=([-np.inf, -np.inf, -np.inf, -np.inf, S_LOW],
                 [np.inf, np.inf, np.inf, np.inf, S_HIGH]),
-        ordered=True, starts=_starts5("hill4_log")),
+        ordered=True, starts=_starts5("hill4_log"),
+        units=((0, 1), (0, 1), (0, 0), (0, 0), (0, 0))),
     "gaussian": Model(
         "gaussian", "Gaussienne", _gauss, ["Amplitude", "Mu", "Sigma",
                                              "Offset"],
         lambda x, y: [float(np.ptp(y) or 1.0), float(x[np.argmax(y)]),
                       float(np.std(x) or 1.0), float(np.min(y))],
         "y = {Amplitude:.4g} exp(-0.5((x-{Mu:.4g})/{Sigma:.4g})^2)"
-        " + {Offset:.4g}", writing=_positive_width),
+        " + {Offset:.4g}", writing=_positive_width, starts=_starts_gaussian,
+        units=((0, 1), (1, 0), (1, 0), (0, 1))),
     "sigmoid": Model(
         "sigmoid", "Sigmoïde logistique", _sigmoid, ["Top", "x0", "k"],
         lambda x, y: [float(np.max(y)), float(np.median(x)), 1.0],
-        "y = {Top:.4g} / (1 + e^(-{k:.4g}(x - {x0:.4g})))"),
+        "y = {Top:.4g} / (1 + e^(-{k:.4g}(x - {x0:.4g})))",
+        starts=_starts_sigmoid, units=((0, 1), (1, 0), (-1, 0))),
 }
 
 MODEL_NAMES = list(MODELS)
@@ -278,6 +399,8 @@ class FitResult:
     #: how the points were weighted; rmse is then on the weighted scale
     weight: str = "none"
     note: str = ""               # a fit that ran, but is to be read with care
+    #: the usual size of each parameter, in the units of the table
+    sizes: tuple = ()
 
     def summary_lines(self) -> list[str]:
         lines = [self.equation] if self.equation else []
@@ -291,15 +414,35 @@ class FitResult:
         return lines
 
 
-def _jacobian(func, x, popt, eps=1e-6):
+def _jacobian(func, x, popt, sizes, eps=1e-6):
+    """How the curve moves with each parameter. The step is a fraction of
+    the parameter, or of its usual size when it is next to nothing: a step
+    of 1e-6 is small for a plateau of 100, not for an EC50 of 1e-9 mol/L."""
     base = func(x, *popt)
     J = np.zeros((x.size, len(popt)))
-    for i, p in enumerate(popt):
-        step = eps * max(abs(p), 1.0)
+    for i, (p, size) in enumerate(zip(popt, sizes)):
+        step = eps * max(abs(p), 1e-3 * size)
         up = list(popt)
         up[i] = p + step
         J[:, i] = (func(x, *up) - base) / step
     return J
+
+
+def _unit(values: np.ndarray) -> float:
+    """The power of ten that brings these numbers to the order of 1."""
+    top = float(np.max(np.abs(values))) if values.size else 0.0
+    return 10.0 ** np.floor(np.log10(top)) if top > 0 else 1.0
+
+
+def _own_units(model: Model, x, y) -> tuple[float, float]:
+    """The units a curve is fitted in, whatever those of the table.
+
+    The optimisers measure steps and stop on thresholds that suppose
+    numbers near 1: in seconds rather than hours, or in mol/L rather than
+    µmol/L, the same points gave another curve - or none.
+    """
+    by_x = any(i for i, _ in model.units)
+    return (_unit(x) if by_x else 1.0), _unit(y)
 
 
 def _canonical(x: np.ndarray, y: np.ndarray):
@@ -331,9 +474,9 @@ class _CrossesZero(ValueError):
 def _optimise(model: Model, x, y, p0, sigma=None, full: bool = False):
     """One least-squares fit from one start: the parameters, and with
     `full` their covariance."""
-    if model.starts is None:
+    if not model.bounded:
         popt, pcov = curve_fit(model.func, x, y, p0=p0, maxfev=20000,
-                               bounds=model.bounds, sigma=sigma)
+                               sigma=sigma)
     else:
         low, high = (np.asarray(b, dtype=float) for b in model.bounds)
         popt, pcov = curve_fit(model.func, x, y, p0=np.clip(p0, low, high),
@@ -348,7 +491,8 @@ def _best(model: Model, x, y, sigma=None, near=None):
     if model.starts is None:
         start = model.guess(x, y) if near is None else near
         return _optimise(model, x, y, start, sigma, full=True)
-    best, failure = None, RuntimeError("")
+    best = None
+    failure = RuntimeError(tr("aucune courbe de ce modèle ne suit ces points"))
     for start in ([near] if near is not None else model.starts(x, y, sigma)):
         try:
             popt, pcov = _optimise(model, x, y, start, sigma, full=True)
@@ -357,11 +501,15 @@ def _best(model: Model, x, y, sigma=None, near=None):
             continue
         # an asymmetric curve turned over is another curve, whose plateaus
         # would carry the wrong names
-        if model.ordered and popt[0] > popt[1]:
+        if model.ordered and model.writing is None and popt[0] > popt[1]:
+            continue
+        if "EC50" in model.params and not popt[2] > 0:
             continue
         r = (y - model.func(x, *popt)) / (1.0 if sigma is None else sigma)
         cost = float(np.sum(r ** 2))
-        if best is None or cost < best[0]:
+        # the first start wins a tie: a hair of rounding decides nothing
+        if np.isfinite(cost) and (best is None
+                                  or cost < best[0] * (1 - 1e-9)):
             best = (cost, popt, pcov)
     if best is None:
         raise failure
@@ -376,10 +524,21 @@ def _solve(model: Model, x, y, weight: str = "none"):
     curve no longer moves (iteratively reweighted least squares). The first
     one has no weights, as in Prism.
     """
+    x_unit, y_unit = _own_units(model, x, y)
+    popt, pcov = _solve_near_one(model, x / x_unit, y / y_unit, weight)
+    sizes = model.sizes(x_unit, y_unit)
+    popt, pcov = popt * sizes, pcov * np.outer(sizes, sizes)
+    power = POWERS[weight]
+    return popt, pcov, (np.abs(model.func(x, *popt)) ** -float(power)
+                        if power else np.ones_like(y))
+
+
+def _solve_near_one(model: Model, x, y, weight: str):
+    """The parameters and their covariance, for points of the order of 1."""
     popt, pcov = _best(model, x, y)
     power = POWERS[weight]
     if not power:
-        return *model.named(popt, pcov), np.ones_like(y)
+        return model.named(popt, pcov)
 
     def sigma_of(params, floor):
         curve = np.abs(model.func(x, *params))
@@ -388,12 +547,14 @@ def _solve(model: Model, x, y, weight: str = "none"):
     # the unweighted curve may cross zero where the weighted one will not
     sigma = sigma_of(popt, 1e-2)
     popt, pcov = _best(model, x, y, sigma)
-    for _ in range(200):
+    for turn in range(200):
         before = model.func(x, *popt)
         sigma = sigma_of(popt, 1e-6)
         popt, pcov = _best(model, x, y, sigma, near=popt)
         after = model.func(x, *popt)
-        if np.max(np.abs(after - before)) <= 1e-9 * np.max(np.abs(after)):
+        # rounding may keep a settled curve trembling at the seventh digit
+        still = 1e-9 if turn < 20 else 1e-5
+        if np.max(np.abs(after - before)) <= still * np.max(np.abs(after)):
             break
     else:
         raise RuntimeError(tr("la pondération ne se stabilise pas"))
@@ -403,7 +564,7 @@ def _solve(model: Model, x, y, weight: str = "none"):
         raise _CrossesZero(tr(
             "la courbe atteint zéro ou change de signe : une pondération "
             "par 1/Y n'a pas de sens"))
-    return *model.named(popt, pcov), 1.0 / sigma_of(popt, 0.0) ** 2
+    return model.named(popt, pcov)
 
 
 def fit(x, y, model_name: str, n_points: int = 200,
@@ -438,6 +599,7 @@ def fit(x, y, model_name: str, n_points: int = 200,
                          message=tr("Convergence impossible ({error})."
                                     ).format(error=exc))
 
+    sizes = model.sizes(*_own_units(model, x, y))
     resid = y - model.func(x, *popt)
     # weighted, the horizontal line R2 compares with is weighted too
     ss_res = float(np.sum(w * resid ** 2))
@@ -459,7 +621,7 @@ def fit(x, y, model_name: str, n_points: int = 200,
 
     ci_low = ci_high = None
     try:
-        J = _jacobian(model.func, xf, popt)
+        J = _jacobian(model.func, xf, popt, sizes)
         var = np.einsum("ij,jk,ik->i", J, pcov, J)
         se = np.sqrt(np.clip(var, 0, None))
         tval = float(sps.t.ppf(0.975, dof))
@@ -503,7 +665,7 @@ def fit(x, y, model_name: str, n_points: int = 200,
                      int(x.size), equation, xf, yf, ci_low, ci_high, extra,
                      popt=tuple(float(v) for v in popt), pcov=pcov, dof=dof,
                      x_range=(float(x.min()), float(x.max())), weight=weight,
-                     note=note)
+                     note=note, sizes=tuple(float(v) for v in sizes))
 
 
 # --------------------------------------------------------------------------
@@ -545,9 +707,11 @@ def _crossings(xs: np.ndarray, gap: np.ndarray, func) -> list[float]:
     from scipy.optimize import brentq
 
     roots = [float(x) for x, g in zip(xs, gap) if g == 0]
+    # closer than any two X of the table, in whatever unit they are
+    close = 1e-12 * min(float(np.ptp(xs)), 1.0) or 1e-300
     for i in np.nonzero(np.sign(gap[:-1]) * np.sign(gap[1:]) < 0)[0]:
         try:
-            roots.append(float(brentq(func, xs[i], xs[i + 1], xtol=1e-12,
+            roots.append(float(brentq(func, xs[i], xs[i + 1], xtol=close,
                                       rtol=1e-12)))
         except ValueError:
             continue
@@ -579,7 +743,7 @@ def inverse(result: FitResult, y: float, replicates: float = 1,
         # beyond the end of the standards whose response is nearer
         nearer_low = abs(fx[0] - y) <= abs(fx[-1] - y)
         return Inverse(status="below" if nearer_low else "above")
-    if len(roots) > 1 and np.ptp(roots) > 1e-9 * max(abs(hi), 1.0):
+    if len(roots) > 1 and np.ptp(roots) > 1e-9 * max(abs(lo), abs(hi)):
         return Inverse(status="ambiguous")
     x = roots[0]
 
@@ -598,13 +762,13 @@ def inverse(result: FitResult, y: float, replicates: float = 1,
 
     def curve_var(x):
         x = np.atleast_1d(np.asarray(x, dtype=float))
-        J = _jacobian(model.func, x, popt)
+        J = _jacobian(model.func, x, popt, result.sizes)
         return np.clip(np.einsum("ij,jk,ik->i", J, result.pcov, J), 0, None)
 
     def half(x):
         return t * np.sqrt(curve_var(x) + measured(curve(x)))
 
-    step = 1e-6 * max(abs(x), 1.0)
+    step = max(1e-6 * abs(x), 1e-9 * (hi - lo))
     slope = abs(float(curve(x + step) - curve(x - step))) / (2 * step)
     if slope > 0:
         own = float(curve_var(x)[0])
@@ -717,6 +881,12 @@ def compare_fits(series: dict, model_name: str, shared: str,
 
     labels = list(data)
     m = len(labels)
+    # as one curve is fitted: in units that bring every series near 1
+    x_unit, y_unit = _own_units(
+        model, *(np.concatenate([xy[i] for xy in data.values()])
+                 for i in (0, 1)))
+    data = {label: (x / x_unit, y / y_unit) for label, (x, y) in data.items()}
+    sizes = model.sizes(x_unit, y_unit)
     try:
         free = {label: _free_fit(model, *data[label],
                                  FIT_WEIGHT.normalise(weight))
@@ -812,11 +982,13 @@ def compare_fits(series: dict, model_name: str, shared: str,
         F, p = (float("inf"), 0.0) if gain > 0 else (0.0, 1.0)
     result.F, result.p = float(F), p
     result.df_num, result.df_den = int(df_num), int(df_free)
-    result.ss_free, result.ss_shared = ss_free, ss_shared
-    result.free = {label: dict(zip(names, map(float, free[label][0])))
+    squares = y_unit ** (2 - POWERS[FIT_WEIGHT.normalise(weight)])
+    result.ss_free, result.ss_shared = ss_free * squares, ss_shared * squares
+    result.free = {label: dict(zip(names, map(float, free[label][0] * sizes)))
                    for label in labels}
-    result.common = dict(zip([names[i] for i in common_idx],
-                             map(float, solution.x[:len(common_idx)])))
+    result.common = dict(zip(
+        [names[i] for i in common_idx],
+        map(float, solution.x[:len(common_idx)] * sizes[common_idx])))
     result.n = {label: int(data[label][0].size) for label in labels}
     result.ok = True
     return result

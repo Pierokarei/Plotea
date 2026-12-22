@@ -1236,6 +1236,10 @@ def _fits(w: _Writer) -> list[str]:
               for name, found in info.fits.items()}
     w.add(_wrapped("PARAMETERS", [str(p) for p in model.params]),
           _wrapped("START", starts))
+    w.say(tr("L'ordre de grandeur de chaque paramètre, dans les unités de la "
+             "table."))
+    w.add(_wrapped("SCALE", [float(v) for v in np.max(
+        [found.sizes for found in info.fits.values()], axis=0)]))
     low, high = model.bounds
     bounds = ""
     if np.ndim(low) or np.isfinite(low):
@@ -1248,7 +1252,7 @@ def _fits(w: _Writer) -> list[str]:
         w.say(tr("Chaque point est pondéré par 1/Y{power} de la courbe."
                  ).format(power="²" if power == 2 else ""))
     w.add("fits = {}", "for name, start in START.items():",
-          f"    fits[name] = fit({curve}, *series[name], start{bounds}"
+          f"    fits[name] = fit({curve}, *series[name], start, SCALE{bounds}"
           f"{weighted})",
           '    results["R2", name] = fits[name]["r2"]',
           "    for i, parameter in enumerate(PARAMETERS):",
@@ -1512,6 +1516,15 @@ def _survival(w: _Writer):
     time = spec.x or spec.y[0]
     event = spec.event_col if spec.event_col in w.df.columns else ""
     ended = f", part[{event!r}]" if event else ""
+    if event:
+        _, taken, _ = plotting.event_codes(w.df[event])
+        if taken:
+            if taken != {1: 0, 2: 1}:
+                w.labels.add(event)         # words: read as they are written
+            w.say(tr("Ce que valent les codes de l'événement : 1 survenu, "
+                     "0 censuré."))
+            w.add(_wrapped("EVENT", taken))
+            ended = f", part[{event!r}].map(EVENT)"
     if spec.group in w.df.columns:
         w.labels.add(spec.group)
         w.add(f"curves = {{name: follow_up(part[{time!r}]{ended})",

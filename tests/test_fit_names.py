@@ -69,8 +69,8 @@ def test_both_writings_are_the_same_curve(model, middle):
     assert list(named) == [10.0, 90.0, middle, -1.2]
     func, x = ft.MODELS[model].func, (LOG_X if model == "hill4_log" else X)
     assert np.allclose(func(x, *named), func(x, *popt), rtol=1e-13)
-    before = ft._jacobian(func, x, popt)
-    after = ft._jacobian(func, x, named)
+    before = ft._jacobian(func, x, popt, np.ones(4))
+    after = ft._jacobian(func, x, named, np.ones(4))
     assert np.allclose(np.einsum("ij,jk,ik->i", before, pcov, before),
                        np.einsum("ij,jk,ik->i", after, cov, after), rtol=1e-4)
 

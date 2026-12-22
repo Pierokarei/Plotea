@@ -87,8 +87,14 @@ def error(values, kind):
 # Tests
 # --------------------------------------------------------------------------
 def adjust(p, method):
-    """P-values corrected for the number of comparisons."""
+    """P-values corrected for the number of comparisons made: one that
+    could not be computed stays without a p-value, and does not count."""
     p = np.asarray(p, dtype=float)
+    known = np.isfinite(p)
+    if not known.all():
+        out = np.full(p.size, np.nan)
+        out[known] = adjust(p[known], method)
+        return out
     n = p.size
     if method == "bonferroni":
         return np.minimum(p * n, 1)
@@ -313,33 +319,42 @@ def means_at_x(x, y, kind):
     return where, np.array([v.mean() for v in replicates]), low, high
 
 
-def slopes(curve, x, params):
+def slopes(curve, x, params, scale):
     """How the curve moves with each parameter, at each x."""
     out = np.empty((np.size(x), len(params)))
     for i, value in enumerate(params):
-        step = 1e-6 * max(abs(value), 1.0)
+        step = 1e-6 * max(abs(value), 1e-3 * scale[i])
         moved = np.array(params, dtype=float)
         moved[i] += step
         out[:, i] = (curve(x, *moved) - curve(x, *params)) / step
     return out
 
 
-def fit(curve, x, y, start, bounds=(-np.inf, np.inf), power=0):
+def fit(curve, x, y, start, scale, bounds=(-np.inf, np.inf), power=0):
     """Least squares, each point weighted by 1 / |curve|^power.
+
+    `scale` is the usual size of each parameter: the search is made on
+    numbers near 1, whatever the units of the table.
 
     The weights come from the curve and the curve from the weights: the fit
     is repeated until it no longer moves.
     """
+    scale = np.asarray(scale, dtype=float)
     params, seen = np.array(start, dtype=float), None
-    for _ in range(200 if power else 1):
+    for turn in range(200 if power else 1):
         height = np.abs(curve(x, *params))
-        sigma = np.maximum(height, 1e-6 * height.max()) ** (power / 2)
-        params, cov = curve_fit(curve, x, y, p0=params, sigma=sigma,
-                                bounds=bounds, x_scale="jac", method="trf",
-                                xtol=1e-12, ftol=1e-12, gtol=1e-12,
-                                max_nfev=5000)
+        sigma = (np.maximum(height, 1e-6 * height.max()) ** (power / 2)
+                 * height.max() ** (1 - power / 2))
+        params, cov = curve_fit(
+            lambda x, *near_one: curve(x, *(near_one * scale)), x, y,
+            p0=params / scale, sigma=sigma,
+            bounds=[np.asarray(b) / scale for b in bounds],
+            x_scale="jac", method="trf", xtol=1e-12, ftol=1e-12, gtol=1e-12,
+            max_nfev=5000)
+        params, cov = params * scale, cov * np.outer(scale, scale)
         drawn = curve(x, *params)
-        if seen is not None and np.allclose(drawn, seen, rtol=1e-9, atol=0):
+        still = 1e-9 if turn < 20 else 1e-5
+        if seen is not None and np.allclose(drawn, seen, rtol=still, atol=0):
             break
         seen = drawn
     weight = 1 / np.abs(curve(x, *params)) ** power
@@ -348,12 +363,12 @@ def fit(curve, x, y, start, bounds=(-np.inf, np.inf), power=0):
     df = max(x.size - len(params), 1)
     return {"params": params, "cov": cov, "se": np.sqrt(np.diag(cov)),
             "r2": 1 - residual / total, "ss": residual, "df": df,
-            "rmse": np.sqrt(residual / df), "weight": weight}
+            "rmse": np.sqrt(residual / df), "weight": weight, "scale": scale}
 
 
 def confidence_band(curve, x, found):
     """Half-width of the 95 % band of a fitted curve."""
-    move = slopes(curve, x, found["params"])
+    move = slopes(curve, x, found["params"], found["scale"])
     variance = np.einsum("ij,jk,ik->i", move, found["cov"], move)
     return (stats.t.ppf(0.975, found["df"])
             * np.sqrt(np.maximum(variance, 0)))
@@ -369,9 +384,14 @@ def shared_fit(curve, series, fits, shared, start, bounds, ordered):
     own = [i for i in range(count) if i not in shared]
     names = list(series)
     n = sum(x.size for x, _ in series.values())
+    free = sum(f["ss"] for f in fits.values())
+    unit = np.sqrt(free / n) or 1.0
+    scale = np.max([f["scale"] for f in fits.values()], axis=0)
+    sizes = np.concatenate([scale[shared], np.tile(scale[own], len(names))])
     root = {name: np.sqrt(fits[name]["weight"]) for name in names}
 
     def unpack(theta):
+        theta = theta * sizes
         for i in range(len(names)):
             params = np.empty(count)
             params[shared] = theta[:len(shared)]
@@ -387,18 +407,17 @@ def shared_fit(curve, series, fits, shared, start, bounds, ordered):
 
     def constrained(theta):         # the lower plateau stays the lower one
         if not ordered:
-            return gaps(theta)
+            return gaps(theta) / unit
         crossed = [max(p[0] - p[1], 0) for p in unpack(theta)]
-        return np.append(gaps(theta), steep * np.array(crossed))
+        return np.append(gaps(theta), steep * np.array(crossed)) / unit
 
     low, high = (np.broadcast_to(b, count) for b in bounds)
-    limits = [np.concatenate([b[shared], np.tile(b[own], len(names))])
+    limits = [np.concatenate([b[shared], np.tile(b[own], len(names))]) / sizes
               for b in (low, high)]
     theta = np.concatenate([np.asarray(start[0])[shared],
-                            np.array(start)[:, own].ravel()])
+                            np.array(start)[:, own].ravel()]) / sizes
     found = least_squares(constrained, np.clip(theta, *limits),
                           bounds=limits, x_scale="jac", max_nfev=20000)
-    free = sum(f["ss"] for f in fits.values())
     df1 = (len(names) - 1) * len(shared)
     df2 = n - len(names) * count
     f = max((gaps(found.x) ** 2).sum() - free, 0) / df1 / (free / df2)
@@ -408,8 +427,9 @@ def shared_fit(curve, series, fits, shared, start, bounds, ordered):
 def crossings(xs, height, function):
     """Where a function sampled on `xs` crosses zero."""
     found = list(xs[height == 0])
+    close = 1e-12 * min(np.ptp(xs), 1.0)
     for i in np.flatnonzero(height[:-1] * height[1:] < 0):
-        found.append(brentq(function, xs[i], xs[i + 1], xtol=1e-12))
+        found.append(brentq(function, xs[i], xs[i + 1], xtol=close))
     return sorted(found)
 
 
@@ -434,7 +454,7 @@ def read_back(curve, found, x, y, replicates, power=0):
                        + t ** 2 * scatter)
 
     where = crossings(xs, height(xs) - y, lambda v: height(v)[0] - y)
-    if not where or np.ptp(where) > 1e-9 * max(abs(high), 1):
+    if not where or np.ptp(where) > 1e-9 * max(abs(low), abs(high)):
         return np.nan, np.nan, np.nan
     ends = []
     for sign in (1, -1):

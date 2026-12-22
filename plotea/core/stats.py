@@ -131,8 +131,19 @@ def _sidak(p: np.ndarray, count) -> np.ndarray:
 
 
 def adjust(pvals: list[float], method: str) -> list[float]:
-    method = CORRECTION.normalise(method)
+    """P-values corrected for the number of comparisons.
+
+    A comparison that could not be computed - two groups without any
+    scatter - has no p-value: it stays without one, and does not count
+    among the tests made, as in R's p.adjust.
+    """
     p = np.asarray(pvals, dtype=float)
+    known = np.isfinite(p)
+    if not known.all():
+        out = np.full(p.size, np.nan)
+        out[known] = adjust(list(p[known]), method)
+        return list(out)
+    method = CORRECTION.normalise(method)
     n = p.size
     if n == 0 or method == "none":
         return list(p)
@@ -606,15 +617,23 @@ def two_way_anova(cells: dict, factor_a: str = "Facteur A",
         return [], tr("Deux niveaux au minimum sont nécessaires par facteur.")
 
     y, obs_a, obs_b = [], [], []
+    filled = set()
     for key, values in cells.items():
         arr = np.asarray(values, dtype=float)
         arr = arr[np.isfinite(arr)]
+        if arr.size:
+            filled.add((str(key[0]), str(key[1])))
         for v in arr:
             y.append(v)
             obs_a.append(str(key[0]))
             obs_b.append(str(key[1]))
-    if len(cells) < len(levels_a) * len(levels_b):
-        return [], tr("Certaines combinaisons n'ont aucune donnée.")
+    # a type III effect compares means of every combination: with one
+    # missing, the sums of squares would answer another question
+    empty = [f"{a} / {b}" for a in levels_a for b in levels_b
+             if (a, b) not in filled]
+    if empty:
+        return [], tr("ANOVA à deux facteurs impossible : aucune donnée pour "
+                      "{names}.").format(names=", ".join(empty))
     y = np.asarray(y, dtype=float)
 
     ca = _effect_coding(levels_a, obs_a)

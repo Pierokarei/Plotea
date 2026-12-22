@@ -6,6 +6,7 @@ dependency list stays small. Every drawing routine honours the active Theme.
 from __future__ import annotations
 
 import itertools
+import unicodedata
 from dataclasses import dataclass, field
 
 import matplotlib as mpl
@@ -610,6 +611,9 @@ def draw_bar(ax, df, spec, theme, info):
         info.anova, info.anova_message = recall(
             st.two_way_anova, design, spec.group or "Facteur A",
             spec.subgroup or "Facteur B")
+        if spec.stats_enabled and spec.stats_test != "mixed" \
+                and info.anova_message and not info.anova:
+            info.warnings.append(info.anova_message)
         return positions, tops
 
     groups = summed or extract_groups(df, spec)
@@ -1224,12 +1228,80 @@ def comparison_line(comparison) -> str:
         F=comparison.F, p=_p_shown(comparison.p))
 
 
+#: Words of a follow-up table that say the event was seen, or was not;
+#: compared without case nor accents.
+EVENT_WORDS = {
+    1: ("oui", "o", "yes", "y", "vrai", "true", "evenement", "event",
+        "deces", "decede", "decedee", "dcd", "mort", "morte", "dead",
+        "death", "died", "deceased"),
+    0: ("non", "n", "no", "faux", "false", "censure", "censuree", "censored",
+        "vivant", "vivante", "en vie", "alive", "perdu de vue",
+        "perdue de vue", "lost to follow-up")}
+
+
+def _plain_word(value) -> str:
+    text = unicodedata.normalize("NFKD", str(value).strip().casefold())
+    return "".join(c for c in text if not unicodedata.combining(c))
+
+
+def event_codes(column: pd.Series) -> tuple[np.ndarray, dict, str]:
+    """(1 seen / 0 censored / NaN unknown, what each value was taken for,
+    the values not understood).
+
+    Anything above zero used to count as an event, and any word as nothing:
+    a column coded 1/2 - R's way, 2 the event - lost all its censoring, and
+    one of yes and no lost every subject. The second item is empty for a
+    plain 0/1 column, which needs no explanation.
+    """
+    filled = (column.notna()
+              & (column.astype(str).str.strip() != "")).to_numpy(dtype=bool)
+    given = column[filled]
+    status = np.full(len(column), np.nan)
+    if given.empty:
+        return status, {}, ""
+    numeric = pd.to_numeric(given, errors="coerce")
+    if numeric.notna().all():
+        values = {float(v) for v in numeric.unique()}
+        numbers = _num(column)
+        if values <= {0.0, 1.0}:
+            return numbers, {}, ""
+        if values == {1.0, 2.0}:
+            return numbers - 1.0, {1: 0, 2: 1}, ""
+        unknown = sorted(values - {0.0, 1.0})
+        return status, {}, ", ".join(f"{v:g}" for v in unknown[:4])
+    codes = {word: code for code, words in EVENT_WORDS.items()
+             for word in words}
+    taken = {str(v): codes.get(_plain_word(v)) for v in given.unique()}
+    unknown = [name for name, code in taken.items() if code is None]
+    if unknown:
+        return status, {}, ", ".join(unknown[:4])
+    status[filled] = [taken[str(v)] for v in given]
+    return status, taken, ""
+
+
+def _say_event_codes(name: str, taken: dict, info: RenderInfo):
+    """What a column that is not 0/1 was taken for: a wrong guess would
+    turn the curve over, so it never goes without saying."""
+    if taken == {1: 0, 2: 1}:
+        info.warnings.append(tr(
+            "« {name} » est codé 1/2 : 2 est compté comme l'événement et 1 "
+            "comme une censure, comme dans R. Si c'est l'inverse, recodez "
+            "la colonne en 1 (événement) et 0 (censure).").format(name=name))
+    elif taken:
+        said = [", ".join(v for v, c in taken.items() if c == code) or "-"
+                for code in (1, 0)]
+        info.warnings.append(tr(
+            "« {name} » : événement = {seen} ; censure = {censored}."
+            ).format(name=name, seen=said[0], censored=said[1]))
+
+
 def draw_survival(ax, df: pd.DataFrame, spec: PlotSpec, theme: Theme,
                   info: RenderInfo):
     """Kaplan-Meier curves, one per group, with the censoring marks.
 
     The X column holds the follow-up time and the event column says whether
-    that time ended in the event (1) or in censoring (0). Without an event
+    that time ended in the event (1) or in censoring (0) - or in the words
+    and codes `event_codes` knows. Without an event
     column every subject is treated as having had the event, which is what a
     naive survival curve does.
     """
@@ -1244,15 +1316,31 @@ def draw_survival(ax, df: pd.DataFrame, spec: PlotSpec, theme: Theme,
         info.warnings.append(
             tr("Aucune colonne d'événement : toutes les observations sont "
             "comptées comme des événements, sans censure."))
+    df = df.reset_index(drop=True)      # each event stays with its own row
+    status = np.ones(len(df))
+    if event_col:
+        status, taken, unknown = event_codes(df[event_col])
+        if unknown:
+            message = tr(
+                "Survie : « {name} » contient {values}. L'événement doit "
+                "valoir 1 (survenu) ou 0 (censuré), ou oui / non.").format(
+                    name=event_col, values=unknown)
+            info.warnings.append(message)
+            return _no_data(ax, message)
+        _say_event_codes(event_col, taken, info)
+        lost = int((np.isfinite(_num(df[time_col])) & np.isnan(status)).sum())
+        if lost:
+            info.warnings.append(tr(
+                "{count} sujet(s) dont l'événement n'est pas renseigné, "
+                "laissé(s) de côté.").format(count=lost))
 
     curves = {}
     if spec.group and spec.group in df.columns:
         for label, sub in df.groupby(spec.group, sort=False):
             curves[str(label)] = (_num(sub[time_col]),
-                                  _num(sub[event_col]) if event_col else None)
+                                  status[sub.index])
     else:
-        curves["Ensemble"] = (_num(df[time_col]),
-                              _num(df[event_col]) if event_col else None)
+        curves["Ensemble"] = (_num(df[time_col]), status)
 
     labels = list(curves)
     colors = _colors(spec, theme, labels)
