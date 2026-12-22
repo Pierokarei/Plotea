@@ -411,7 +411,7 @@ def _no_data(ax, message: str = ""):
 
 
 def _orient(spec: PlotSpec) -> str:
-    return "horizontal" if spec.horizontal else "vertical"
+    return "horizontal" if spec.lies_flat else "vertical"
 
 
 def _sizes(spec: PlotSpec, theme: Theme) -> dict:
@@ -435,7 +435,8 @@ def _colors(spec: PlotSpec, theme: Theme, labels: list[str]) -> list[str]:
 # --------------------------------------------------------------------------
 def draw_brackets(ax, comparisons, positions: dict[str, float],
                   tops: dict[str, float], spec: PlotSpec, theme: Theme):
-    """Stack significance brackets above the data without overlapping."""
+    """Stack significance brackets beyond the data without overlapping:
+    above upright bars, to the right of those lying flat."""
     comps = [c for c in comparisons
              if c.a in positions and c.b in positions]
     if spec.stats_hide_ns:
@@ -444,7 +445,8 @@ def draw_brackets(ax, comparisons, positions: dict[str, float],
         return
     comps.sort(key=lambda c: abs(positions[c.a] - positions[c.b]))
 
-    y0, y1 = ax.get_ylim()
+    flat = spec.lies_flat
+    y0, y1 = ax.get_xlim() if flat else ax.get_ylim()
     span = (y1 - y0) or 1.0
     gap = spec.stats_bracket_gap * span
     baseline = max(tops.values()) if tops else y1
@@ -456,12 +458,14 @@ def draw_brackets(ax, comparisons, positions: dict[str, float],
     text_height = gap
     try:
         bbox = ax.get_window_extent()
-        if bbox.height > 0:
+        room = bbox.width if flat else bbox.height
+        if room > 0:
             pixels = theme.base_size * ax.figure.get_dpi() / 72.0
-            text_height = span * pixels / bbox.height
+            text_height = span * pixels / room
     except Exception:
         pass
-    clearance = text_height * 1.25
+    # the names of the groups, not laid out yet, will narrow a flat axis
+    clearance = text_height * (1.4 if flat else 1.25)
 
     for comp in comps:
         xa, xb = sorted((positions[comp.a], positions[comp.b]))
@@ -471,18 +475,22 @@ def draw_brackets(ax, comparisons, positions: dict[str, float],
             if not (xb < ox0 - 1e-9 or xa > ox1 + 1e-9):
                 level = max(level, oy)
         h = gap * 0.28
-        ax.plot([xa, xa, xb, xb], [level, level + h, level + h, level],
+        path = [xa, xa, xb, xb], [level, level + h, level + h, level]
+        where = (xa + xb) / 2, level + h * 1.05
+        # lying flat, the text is turned with the bracket: its foot on it
+        turned = dict(ha="left", va="center", rotation=270) if flat else \
+            dict(ha="center", va="bottom")
+        ax.plot(*(path[::-1] if flat else path),
                 lw=theme.spine_width, color="black",
                 solid_joinstyle="miter", clip_on=False, zorder=20)
-        ax.text((xa + xb) / 2, level + h * 1.05,
-                st.format_p(comp.p_adj, spec.stats_format),
-                ha="center", va="bottom", fontsize=theme.base_size,
-                clip_on=False, zorder=21)
+        ax.text(*(where[::-1] if flat else where),
+                st.format_p(comp.p_adj, spec.stats_format), **turned,
+                fontsize=theme.base_size, clip_on=False, zorder=21)
         occupied.append((xa, xb, level + h + clearance))
 
     top_needed = max(o[2] for o in occupied) + gap * 0.4
     if top_needed > y1:
-        ax.set_ylim(y0, top_needed)
+        (ax.set_xlim if flat else ax.set_ylim)(y0, top_needed)
 
 
 # --------------------------------------------------------------------------
@@ -623,7 +631,7 @@ def draw_bar(ax, df, spec, theme, info):
         lows.append(lo)
         highs.append(hi)
 
-    horiz = spec.horizontal
+    horiz = spec.lies_flat
     hatches = [HATCHES[i % len(HATCHES)] for i in range(len(labels))] \
         if spec.monochrome_hatch else [None] * len(labels)
     err = None
@@ -718,18 +726,18 @@ def draw_box(ax, df, spec, theme, info):
     positions, tops = {}, {}
     for i, lab in enumerate(labels):
         _draw_points_overlay(ax, groups[lab], pos[i], colors[i], spec, theme,
-                             rng, sizes, horizontal=spec.horizontal,
+                             rng, sizes, horizontal=spec.lies_flat,
                              info=info)
         positions[lab] = pos[i]
         tops[lab] = float(np.max(groups[lab]))
 
-    if spec.horizontal:
+    if spec.lies_flat:
         ax.set_yticks(pos)
         ax.set_yticklabels(labels)
     else:
         ax.set_xticks(pos)
         ax.set_xticklabels(labels)
-    if spec.connect_means and not spec.horizontal:
+    if spec.connect_means and not spec.lies_flat:
         ax.plot(pos, [float(np.mean(groups[key])) for key in labels],
                 color="black", lw=theme.linewidth, zorder=7)
     return positions, tops
@@ -782,7 +790,7 @@ def draw_violin(ax, df, spec, theme, info):
     elif inner == "quartiles":
         for i, vals in enumerate(data):
             q1, med, q3 = np.percentile(vals, [25, 50, 75])
-            if spec.horizontal:
+            if spec.lies_flat:
                 ax.plot([q1, q3], [pos[i]] * 2, color="black",
                         lw=theme.spine_width * 2.6, zorder=5)
                 ax.scatter([med], [pos[i]], color="white", s=sizes["ps"] * 0.6,
@@ -800,11 +808,11 @@ def draw_violin(ax, df, spec, theme, info):
         if inner == "points" or spec.show_points:
             _draw_points_overlay(ax, groups[lab], pos[i], colors[i], spec,
                                  theme, rng, sizes,
-                                 horizontal=spec.horizontal, info=info)
+                                 horizontal=spec.lies_flat, info=info)
         positions[lab] = pos[i]
         tops[lab] = float(np.max(groups[lab]))
 
-    if spec.horizontal:
+    if spec.lies_flat:
         ax.set_yticks(pos)
         ax.set_yticklabels(labels)
     else:
@@ -2086,7 +2094,7 @@ def fit_category_labels(ax, spec: PlotSpec) -> str:
     user always wins. Returns what was done: "", "wrap" or "rotate".
     """
     if (spec.plot_type not in CATEGORY_AXES or spec.tick_rotation
-            or spec.horizontal):
+            or spec.lies_flat):
         return ""
     labels = [label for label in ax.get_xticklabels() if label.get_text()]
     ticks = ax.get_xticks()
@@ -2203,7 +2211,7 @@ BREAK_GAP = 0.03
 
 def break_problem(spec: PlotSpec, natural: tuple) -> str:
     """Why this axis cannot be cut where asked, or "" if it can."""
-    if spec.plot_type not in BREAKABLE:
+    if spec.plot_type not in BREAKABLE or spec.lies_flat:
         return tr("Axe interrompu indisponible pour ce type de graphique.")
     if spec.log_y:
         return tr("Axe interrompu indisponible avec une échelle log Y.")

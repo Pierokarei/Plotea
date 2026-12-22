@@ -500,8 +500,10 @@ def p_label(p, style):
     return text if style == "pvalue" or stars == "ns" else f"{stars} ({text})"
 
 
-def brackets(ax, pairs, positions, tops, style, gap, size, width, hide_ns):
-    """Significance brackets, the narrowest first, stacked above the data.
+def brackets(ax, pairs, positions, tops, style, gap, size, width, hide_ns,
+             flat=False):
+    """Significance brackets, the narrowest first, stacked above the data -
+    or, for bars lying flat, to their right.
 
     `pairs` lists (a, b, corrected p).
     """
@@ -509,10 +511,11 @@ def brackets(ax, pairs, positions, tops, style, gap, size, width, hide_ns):
     shown.sort(key=lambda row: abs(positions[row[0]] - positions[row[1]]))
     if not shown:
         return
-    bottom, top = ax.get_ylim()
+    bottom, top = ax.get_xlim() if flat else ax.get_ylim()
     gap = gap * (top - bottom)
-    inches = ax.get_window_extent().height / ax.figure.dpi
-    text = (top - bottom) * size / 72 / inches * 1.25
+    frame = ax.get_window_extent()
+    inches = (frame.width if flat else frame.height) / ax.figure.dpi
+    text = (top - bottom) * size / 72 / inches * (1.4 if flat else 1.25)
     placed = []
     for a, b, p in shown:
         left, right = sorted((positions[a], positions[b]))
@@ -521,16 +524,20 @@ def brackets(ax, pairs, positions, tops, style, gap, size, width, hide_ns):
             if right >= x0 - 1e-9 and left <= x1 + 1e-9:
                 level = max(level, above)
         tip = level + 0.28 * gap
-        ax.plot([left, left, right, right], [level, tip, tip, level],
-                color="black", lw=width, solid_joinstyle="miter",
+        path = [left, left, right, right], [level, tip, tip, level]
+        where = (left + right) / 2, level + 0.294 * gap
+        turned = {"ha": "center", "va": "bottom"}
+        if flat:
+            path, where = path[::-1], where[::-1]
+            turned = {"ha": "left", "va": "center", "rotation": 270}
+        ax.plot(*path, color="black", lw=width, solid_joinstyle="miter",
                 clip_on=False, zorder=20)
-        ax.text((left + right) / 2, level + 0.294 * gap, p_label(p, style),
-                ha="center", va="bottom", fontsize=size, clip_on=False,
-                zorder=21)
+        ax.text(*where, p_label(p, style), **turned, fontsize=size,
+                clip_on=False, zorder=21)
         placed.append((left, right, tip + text))
     needed = max(above for _, _, above in placed) + 0.4 * gap
     if needed > top:
-        ax.set_ylim(bottom, needed)
+        (ax.set_xlim if flat else ax.set_ylim)(bottom, needed)
 
 
 def lighter(color, amount):

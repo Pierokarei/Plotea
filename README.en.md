@@ -601,8 +601,8 @@ dataset) and the test that checks Plotea computes it correctly.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # quick run, no window: 1317 tests, ~2 min
-pytest                      # 1645 tests, about 8 minutes
+pytest -m "not gui"         # quick run, no window: 1339 tests, ~2 min
+pytest                      # 1671 tests, about 8 minutes
 pytest tests/test_anova.py  # a single suite
 pytest -k paired            # a single topic (paired tests)
 ```
@@ -617,6 +617,7 @@ commit, and the CI always runs the whole suite.
 | `test_import.py` | European CSV, separators, encodings, Excel workbooks |
 | `test_pzfx.py` | Prism import, checked on real Prism files |
 | `test_contingency.py` | Fisher, chi-square, odds ratio and relative risk, checked against published results |
+| `test_flat_bars.py` | bars, boxes and violins lying flat: brackets to the right of the values, titles and limits that follow their axis |
 | `test_layout.py` | group names that never overlap, the journal's font and editable text in exported files |
 | `test_performance.py` | nothing is computed or written twice, and the least changed value always is; a save stopped without loss |
 | `test_design.py` | guided choice of an analysis: each design leads to the expected test and really runs it; replicates of one subject, missing answers |

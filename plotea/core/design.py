@@ -541,8 +541,9 @@ def apply(spec, plan: Plan):
     settings = dict(plan.settings)
     if (spec.group, spec.y) == (settings["group"], settings["y"]):
         settings.pop("xlabel"), settings.pop("ylabel")
-    for key, value in settings.items():
-        setattr(spec, key, value)
+    with spec.upright():
+        for key, value in settings.items():
+            setattr(spec, key, value)
     if spec.stats_correction == "none":
         spec.stats_correction = "holm"     # the plan announces one
 

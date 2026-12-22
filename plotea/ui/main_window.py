@@ -700,8 +700,11 @@ class MainWindow(QMainWindow):
 
     def _auto_map(self, spec: PlotSpec, ds):
         """Pick sensible X/Y/group columns and axis titles for a table."""
-        if ds is None:
-            return
+        if ds is not None:
+            with spec.upright():
+                self._choose_columns(spec, ds)
+
+    def _choose_columns(self, spec: PlotSpec, ds):
         numeric = ds.numeric_columns()
         categorical = ds.categorical_columns()
         spec.error_cols = []
@@ -916,7 +919,9 @@ class MainWindow(QMainWindow):
         ds = self.project.get_dataset(spec.dataset) if spec else None
         if ds is None or spec.summary_err:
             return
-        if self._map_summary(spec, ds):
+        with spec.upright():
+            found = self._map_summary(spec, ds)
+        if found:
             self._sync_inspector()
             self.schedule_render()
 
@@ -929,7 +934,8 @@ class MainWindow(QMainWindow):
         if not self._mapping_fits(spec, ds, plot_type):
             self._auto_map(spec, ds)
         elif plot_type == "bar" and ds is not None and not spec.summary:
-            self._map_summary(spec, ds)      # back from a curve, say
+            with spec.upright():
+                self._map_summary(spec, ds)  # back from a curve, say
         self._sync_inspector()
         self.schedule_render()
 

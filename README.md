@@ -625,8 +625,8 @@ publié) et le test qui vérifie que Plotea la calcule correctement.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # série rapide, sans fenêtre : 1317 tests, ~2 min
-pytest                      # 1645 tests, environ 8 minutes
+pytest -m "not gui"         # série rapide, sans fenêtre : 1339 tests, ~2 min
+pytest                      # 1671 tests, environ 8 minutes
 pytest tests/test_anova.py  # une seule suite
 pytest -k paired            # un seul sujet (les tests appariés)
 ```
@@ -641,6 +641,7 @@ avant chaque commit, et la CI lance toujours la suite complète.
 | `test_import.py` | CSV européens, séparateurs, encodages, classeurs Excel |
 | `test_pzfx.py` | import Prism, vérifié sur de vrais fichiers Prism |
 | `test_contingency.py` | Fisher, khi², odds ratio et risque relatif, vérifiés sur des résultats publiés |
+| `test_flat_bars.py` | barres, boîtes et violons à l'horizontale : crochets à droite des valeurs, titres et limites qui suivent leur axe |
 | `test_layout.py` | noms de groupes sans chevauchement, police du journal et texte éditable dans les fichiers exportés |
 | `test_performance.py` | rien n'est calculé ni réécrit deux fois, et la moindre valeur changée l'est toujours ; enregistrement interrompu sans perte |
 | `test_design.py` | choix guidé de l'analyse : chaque plan mène au test attendu et le lance vraiment ; réplicats d'un même sujet, réponses manquantes |

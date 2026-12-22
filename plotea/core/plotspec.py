@@ -5,6 +5,7 @@ PlotSpecs plus the datasets. Nothing in this module imports matplotlib.
 """
 from __future__ import annotations
 
+import contextlib
 import copy
 from dataclasses import asdict, dataclass, field
 
@@ -314,6 +315,36 @@ class PlotSpec:
     @property
     def is_categorical(self) -> bool:
         return self.plot_type in ("bar", "box", "violin", "paired")
+
+    @property
+    def lies_flat(self) -> bool:
+        """Values run along X, the groups up Y.
+
+        Asked for, and possible: bars of two factors stay upright, as do the
+        types of plot that ignore the setting.
+        """
+        return self.horizontal and (
+            self.plot_type in ("box", "violin")
+            or self.plot_type == "bar" and not self.subgroup)
+
+    def turn_axes(self):
+        """What was set for one axis goes with it to the other side."""
+        for x, y in (("xlabel", "ylabel"), ("xmin", "ymin"),
+                     ("xmax", "ymax"), ("log_x", "log_y")):
+            was = getattr(self, x)
+            setattr(self, x, getattr(self, y))
+            setattr(self, y, was)
+
+    @contextlib.contextmanager
+    def upright(self):
+        """Settings written as for upright bars, whichever way they lie."""
+        if self.lies_flat:
+            self.turn_axes()
+        try:
+            yield
+        finally:
+            if self.lies_flat:
+                self.turn_axes()
 
     @property
     def uses_summary(self) -> bool:

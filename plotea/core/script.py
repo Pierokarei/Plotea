@@ -561,7 +561,8 @@ def _finish_figure(w: _Writer, series: bool = False, limits: bool = True):
               "         positions, tops, "
               f"style={spec.stats_format!r}, gap={spec.stats_bracket_gap},",
               f"         size={_lit(theme.base_size)}, "
-              f"width={theme.spine_width}, hide_ns={spec.stats_hide_ns})")
+              f"width={theme.spine_width}, hide_ns={spec.stats_hide_ns}"
+              f"{', flat=True' if spec.lies_flat else ''})")
     if series and spec.show_legend:
         _legend(w)
     for ann in spec.annotations:
@@ -579,7 +580,7 @@ def _finish_figure(w: _Writer, series: bool = False, limits: bool = True):
 
 def _long_names(w: _Writer):
     """Names under the axis broken or slanted, where Plotea did it."""
-    if w.spec.tick_rotation or w.spec.horizontal \
+    if w.spec.tick_rotation or w.spec.lies_flat \
             or w.spec.plot_type not in plotting.CATEGORY_AXES:
         return
     labels = [label for ax in w.axes for label in ax.get_xticklabels()
@@ -708,7 +709,7 @@ def _simple_bar(w: _Writer):
     _start_figure(w)
     _colors(w, w.info.groups)
     hatch = _hatch(w)
-    horiz = spec.horizontal
+    horiz = spec.lies_flat
     w.add("positions, tops = {}, {}")
     w.add("for i, (name, values) in enumerate(groups.items()):",
           f"    ax.{'barh' if horiz else 'bar'}(i, values.mean(), "
@@ -871,7 +872,7 @@ def _summary_bar(w: _Writer):
     _colors(w, info.series)
 
     def one(place, color, name, width, pad, hatch, label=""):
-        horiz = spec.horizontal and not two
+        horiz = spec.lies_flat
         w.add(f"{pad}mean, high = summary[{name}]",
               f"{pad}ax.{'barh' if horiz else 'bar'}({place}, mean, {width}, "
               f"color=COLORS[{color}],{label}",
@@ -896,12 +897,12 @@ def _summary_bar(w: _Writer):
         hatch = _hatch(w)
         w.add("for i, name in enumerate(summary):")
         one("i", "name", "name", spec.bar_width, "    ", hatch)
-        _names_axis(w, "summary", spec.horizontal)
-        if spec.connect_means and not spec.horizontal:
+        _names_axis(w, "summary", spec.lies_flat)
+        if spec.connect_means and not spec.lies_flat:
             w.add("ax.plot(range(len(summary)), "
                   "[mean for mean, _ in summary.values()],",
                   f'        color="black", lw={w.theme.linewidth}, zorder=7)')
-        if spec.y_from_zero and not spec.horizontal:
+        if spec.y_from_zero and not spec.lies_flat:
             w.add("ax.set_ylim(bottom=min(0, 1.1 * min(mean for mean, _ "
                   "in summary.values())))")
     _finish_figure(w, series=two)
@@ -922,14 +923,14 @@ def _box(w: _Writer):
             and spec.plot_type == "violin":
         _start_rng(w)
         w.add("for i, (name, values) in enumerate(groups.items()):")
-        _dots(w, "values", "i", "COLORS[name]", horizontal=spec.horizontal)
+        _dots(w, "values", "i", "COLORS[name]", horizontal=spec.lies_flat)
         if spec.point_style == "none" or not spec.show_points:
             w.lines.pop()
-    _names_axis(w, horizontal=spec.horizontal)
+    _names_axis(w, horizontal=spec.lies_flat)
     w.add("positions = {name: i for i, name in enumerate(groups)}",
           "tops = {name: values.max() for name, values in groups.items()}")
     if spec.plot_type == "box" and spec.connect_means \
-            and not spec.horizontal:
+            and not spec.lies_flat:
         w.add("ax.plot(range(len(groups)), "
               "[values.mean() for values in groups.values()],",
               f'        color="black", lw={theme.linewidth}, zorder=7)')
@@ -940,7 +941,7 @@ def _boxes(w: _Writer):
     spec, theme = w.spec, w.theme
     thin = theme.spine_width
     hatch = _hatch(w)
-    way = "horizontal" if spec.horizontal else "vertical"
+    way = "horizontal" if spec.lies_flat else "vertical"
     w.add("for i, (name, values) in enumerate(groups.items()):",
           "    line = COLORS[name]",
           f"    box = ax.boxplot([values], positions=[i], "
@@ -968,7 +969,7 @@ def _boxes(w: _Writer):
 def _violins(w: _Writer):
     spec, theme = w.spec, w.theme
     thin, inner = theme.spine_width, spec.violin_inner
-    way = "horizontal" if spec.horizontal else "vertical"
+    way = "horizontal" if spec.lies_flat else "vertical"
     side = {"left": "low", "right": "high"}.get(spec.violin_side, "both")
     smooth = f", bw_method={spec.violin_bw}" if spec.violin_bw else ""
     w.add("for i, (name, values) in enumerate(groups.items()):",
@@ -987,7 +988,7 @@ def _violins(w: _Writer):
               "               patch_artist=True, showfliers=False, "
               "manage_ticks=False,",
               f'               orientation="{way}", zorder=5, '
-              'boxprops=dict(color="black"),',
+              'boxprops=dict(fc="black", ec="black"),',
               '               whiskerprops=dict(color="black", '
               f"linewidth={thin}),",
               '               capprops=dict(color="black", '
@@ -995,7 +996,7 @@ def _violins(w: _Writer):
               '               medianprops=dict(color="white", '
               f"linewidth={_lit(thin * 1.4)}))")
     elif inner == "quartiles":
-        line, dot = (("[q1, q3], [i, i]", "median, i") if spec.horizontal
+        line, dot = (("[q1, q3], [i, i]", "median, i") if spec.lies_flat
                      else ("[i, i], [q1, q3]", "i, median"))
         w.add("    q1, median, q3 = np.percentile(values, [25, 50, 75])",
               f'    ax.plot({line}, color="black", lw={_lit(thin * 2.6)}, '

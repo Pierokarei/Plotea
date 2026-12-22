@@ -178,8 +178,14 @@ class Inspector(QWidget):
         """UI -> spec, then ask for a re-render."""
         if self._loading or self.spec is None:
             return
+        flat = self.spec.lies_flat
         for widget, attr, getter in self._bindings:
             setattr(self.spec, attr, getter())
+        if self.spec.lies_flat != flat:       # titles and limits follow
+            self.spec.turn_axes()
+            self._loading = True
+            self._show_bound()
+            self._loading = False
         self.spec.custom_colors = {
             name: btn.color() for name, btn in self._color_buttons.items()}
         self._sync_enabled()
@@ -241,8 +247,22 @@ class Inspector(QWidget):
         self.lst_y.set_items(numeric, spec.y, self.missing)
         self.lst_err.set_items(numeric, spec.error_cols, self.missing)
 
+        self._show_bound()
+
+        # its choices depend on the model, which was just set
+        self._refill_compare(keep=spec.fit_compare)
+
+        for btn in self.type_buttons.buttons():
+            if btn.property("plot_type") == spec.plot_type:
+                btn.setChecked(True)
+        self._refresh_annotations()
+        self._loading = False
+        self._sync_enabled()
+
+    def _show_bound(self):
+        """Every bound widget shows its setting."""
         for widget, attr, _ in self._bindings:
-            value = getattr(spec, attr, None)
+            value = getattr(self.spec, attr, None)
             if isinstance(widget, QComboBox):
                 idx = widget.findData(value) if value else -1
                 if idx < 0 and value:
@@ -258,16 +278,6 @@ class Inspector(QWidget):
                 widget.setChecked(bool(value))
             elif isinstance(widget, QLineEdit):
                 widget.setText(str(value or ""))
-
-        # its choices depend on the model, which the loop above just set
-        self._refill_compare(keep=spec.fit_compare)
-
-        for btn in self.type_buttons.buttons():
-            if btn.property("plot_type") == spec.plot_type:
-                btn.setChecked(True)
-        self._refresh_annotations()
-        self._loading = False
-        self._sync_enabled()
 
     # ------------------------------------------------------------------
     # sections
@@ -321,7 +331,8 @@ class Inspector(QWidget):
     def _on_type_clicked(self):
         btn = self.sender()
         if btn and not self._loading:
-            self.spec.plot_type = btn.property("plot_type")
+            with self.spec.upright():
+                self.spec.plot_type = btn.property("plot_type")
             self._apply_smart_defaults()
             self._sync_enabled()
             self.plotTypeChanged.emit(self.spec.plot_type)
@@ -1170,9 +1181,17 @@ class Inspector(QWidget):
             self._set_row_visible(w, t == "box")
         for w in (self.r_vinner, self.r_vside, self.r_vbw):
             self._set_row_visible(w, t == "violin")
-        for w in (self.r_barw, self.r_baredge):
-            self._set_row_visible(w, t in ("bar", "contingency"))
-        self.chk_horiz.setEnabled(t == "bar")
+        self._set_row_visible(self.r_barw, t in ("bar", "contingency"))
+        self._set_row_visible(self.r_baredge, t in (
+            "bar", "contingency", "box", "violin"))
+        self.chk_baredge.setVisible(t in ("bar", "contingency"))
+        self.chk_horiz.setVisible(t in ("bar", "box", "violin"))
+        two = t == "bar" and bool(self.spec.subgroup)
+        self.chk_horiz.setEnabled(not two)
+        self.chk_horiz.setText(tr("Barres horizontales") if t == "bar"
+                               else tr("À l'horizontale"))
+        self.chk_horiz.setToolTip(tr(
+            "Les barres de deux facteurs restent verticales.") if two else "")
 
         self.chk_band.setEnabled(t == "line")
         self.spn_fill.setEnabled(t == "line" and self.spec.error_band)
@@ -1196,13 +1215,14 @@ class Inspector(QWidget):
                 label.setVisible(is_paired)
         self.spn_w.setEnabled(self.spec.span == "custom")
         self.spn_h.setEnabled(self.spec.span == "custom")
-        self.chk_zero.setEnabled(t == "bar")
-        breakable = t in BREAKABLE
+        flat = self.spec.lies_flat
+        self.chk_zero.setEnabled(t == "bar" and not flat)
+        breakable = t in BREAKABLE and not flat
         self.chk_ybreak.setEnabled(breakable)
         for widget in (self.f_break_from, self.f_break_to,
                        self.spn_break_top):
             widget.setEnabled(breakable and self.spec.y_break)
-        self.chk_connect.setEnabled(cat)
+        self.chk_connect.setEnabled(cat and not flat)
 
     def _set_row_visible(self, widget, visible: bool):
         widget.setVisible(visible)

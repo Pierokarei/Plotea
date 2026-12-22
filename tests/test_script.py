@@ -156,6 +156,15 @@ def shapes(ax, spec) -> dict:
     return found
 
 
+def fills(ax) -> list:
+    """The colours the boxes, bars and violins are filled with."""
+    faces = [patch.get_facecolor() for patch in ax.patches]
+    for item in ax.collections:
+        if isinstance(item, PolyCollection):
+            faces += [tuple(face) for face in item.get_facecolor()]
+    return sorted({tuple(np.round(face, 2)) for face in faces})
+
+
 def farthest(some, others) -> float:
     """How far a point of `some` can be from the nearest of `others`."""
     if not len(some):
@@ -174,7 +183,7 @@ def same_picture(ours: Figure, theirs: Figure, spec, texts=True):
     np.testing.assert_allclose(b.get_xlim(), a.get_xlim(),
                                atol=0.02 * abs(np.ptp(a.get_xlim())))
     if spec.plot_type in plotting.CATEGORY_AXES:
-        axis = "yaxis" if spec.horizontal else "xaxis"
+        axis = "yaxis" if spec.lies_flat else "xaxis"
         assert [t.get_text() for t in getattr(b, axis).get_ticklabels()] == \
             [t.get_text() for t in getattr(a, axis).get_ticklabels()]
     legends = [ax.get_legend() for ax in (a, b)]
@@ -185,6 +194,7 @@ def same_picture(ours: Figure, theirs: Figure, spec, texts=True):
     if texts:
         assert sorted(t.get_text() for t in b.texts) == \
             sorted(t.get_text() for t in a.texts)
+    np.testing.assert_allclose(fills(b), fills(a), atol=0.011)
     first, second = shapes(a, spec), shapes(b, spec)
     for kind, points in first.items():
         others = second[kind]
@@ -371,7 +381,8 @@ def test_tests_from_means(test):
 LOOKS = [
     dict(error_type="sd"), dict(error_type="ci95", error_direction="up"),
     dict(error_type="minmax"), dict(error_type="none"),
-    dict(horizontal=True, stats_enabled=False),
+    dict(horizontal=True, stats_enabled=False), dict(horizontal=True),
+    dict(horizontal=True, stats_format="both", stats_hide_ns=False),
     dict(show_points=False, connect_means=True),
     dict(point_style="swarm"), dict(point_style="aligned"),
     dict(point_style="none"), dict(monochrome_hatch=True, bar_edge=False),
@@ -389,7 +400,7 @@ def test_looks(plot_type, look):
     run(*example("viability", plot_type=plot_type, **look))
 
 
-@pytest.mark.parametrize("look", LOOKS[:4] + LOOKS[5:12], ids=str)
+@pytest.mark.parametrize("look", LOOKS[:4] + LOOKS[7:14], ids=str)
 def test_looks_of_grouped_bars(look):
     run(*example("two_factor", **look))
 
