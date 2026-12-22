@@ -837,7 +837,10 @@ def draw_histogram(ax, df, spec, theme, info):
             w = np.full(vals.size, 100.0 / vals.size)
         elif spec.hist_stat == "probability":
             w = np.full(vals.size, 1.0 / vals.size)
-        ax.hist(vals, bins=bins, density=density, weights=w, label=lab,
+        # numpy chooses no number of classes for weighted values: the
+        # classes first, from the values alone
+        edges = np.histogram_bin_edges(vals, bins=bins)
+        ax.hist(vals, bins=edges, density=density, weights=w, label=lab,
                 color=colors[i], alpha=spec.alpha if len(labels) == 1
                 else min(spec.alpha, 0.6),
                 edgecolor="black" if histtype == "bar" else colors[i],
@@ -852,9 +855,9 @@ def draw_histogram(ax, df, spec, theme, info):
                 kde = gaussian_kde(sample)
                 xs = np.linspace(vals.min(), vals.max(), 256)
                 ys = kde(xs)
-                if not density:
-                    _, edges = np.histogram(vals, bins=bins)
-                    ys = ys * vals.size * float(np.diff(edges).mean())
+                if not density:             # on the scale of the bars
+                    total = vals.size if w is None else w.sum()
+                    ys = ys * total * float(np.diff(edges).mean())
                 ax.plot(xs, ys, color=colors[i], lw=theme.linewidth * 1.4,
                         zorder=10)
             except Exception:

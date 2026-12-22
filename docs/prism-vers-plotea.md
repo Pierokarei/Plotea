@@ -105,7 +105,8 @@ Ce que Prism n'a pas : l'onglet **« Méthodes »** rédige le paragraphe à
 coller dans l'article, en français ou en anglais, à partir de ce qui a
 réellement été calculé ; et **« Fichier » ▸ « Rapport d'analyse... »** réunit
 la figure, les résultats, les réglages et les données en un PDF ou une page
-HTML.
+HTML. **« Fichier » ▸ « Script Python... »** écrit le code qui refait la
+figure et ses tests, sans Plotea ni Prism.
 
 ## 4. Mettre en forme et exporter
 

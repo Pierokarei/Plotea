@@ -45,6 +45,7 @@ from ..core.project import Project, config_dir
 from ..core.themes import THEMES
 from ..i18n import tr
 from ..resources import app_icon, write_dock_icons
+from . import script_export
 from .canvas import PlotCanvas
 from .data_view import DataPanel
 from .dialogs import (
@@ -307,6 +308,10 @@ class MainWindow(QMainWindow):
         self.a_analysis_report = self._act(
             tr("Rapport d'analyse..."), self.export_report,
             tip=tr("Figure, résultats, Méthodes et données en un document"))
+        self.a_script = self._act(
+            tr("Script Python..."), lambda: script_export.export_script(self),
+            tip=tr("Le code qui refait la figure et ses tests à partir des "
+                   "données"))
         self.a_quit = self._act(tr("Quitter"), self.close, "Ctrl+Q")
 
         self.a_undo = self._act(tr("Annuler"), self.undo, "Ctrl+Z")
@@ -394,6 +399,7 @@ class MainWindow(QMainWindow):
         m_file.addAction(self.a_export)
         m_file.addAction(self.a_export_all)
         m_file.addAction(self.a_analysis_report)
+        m_file.addAction(self.a_script)
         m_file.addSeparator()
         m_file.addAction(self.a_quit)
 

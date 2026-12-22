@@ -100,7 +100,8 @@ What Prism does not have: the **“Methods”** tab writes the paragraph to
 paste into the paper, in English or French, from what was actually
 computed; and
 **“File” ▸ “Analysis report...”** gathers the figure, the results, the settings
-and the data in one PDF or HTML page.
+and the data in one PDF or HTML page. **“File” ▸ “Python script...”** writes
+the code that redoes the figure and its tests, without Plotea or Prism.
 
 ## 4. Formatting and exporting
 

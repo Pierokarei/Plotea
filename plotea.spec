@@ -20,6 +20,8 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 from build_app import oldest_macos  # noqa: E402
 
 from plotea import __version__  # noqa: E402  - the one version number
+from plotea.core.script import COPIED  # noqa: E402
+
 ICON_DIR = os.path.join(ROOT, "plotea", "resources")
 
 
@@ -39,6 +41,10 @@ datas = [(os.path.join("plotea", "resources"),
          # falls back to French in the packaged build
          (os.path.join("plotea", "locales"),
           os.path.join("plotea", "locales"))]
+# the functions an exported Python script is given are copied from their
+# source, which a frozen build does not otherwise hold
+datas += [(os.path.join("plotea", "core", name + ".py"),
+           os.path.join("plotea", "core")) for name in COPIED]
 datas += collect_data_files("matplotlib", subdir="mpl-data")
 # Qt's French translations: without them the standard dialog buttons fall
 # back to English inside the bundle.

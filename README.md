@@ -65,6 +65,10 @@ tout texte d'interface sans traduction.
   s'agit bien des mêmes. Pour un graphique ou tout le projet ; les données
   peuvent rester en dehors, l'empreinte y reste. Le nom du fichier d'origine y
   figure, jamais son dossier.
+- **Script Python autonome** (**Fichier ▸ Script Python**) : le code qui
+  refait la figure et ses tests à partir des données, sans Plotea. À joindre
+  à un article ou à donner à un collègue ; Plotea l'exécute avant de
+  l'enregistrer et vérifie qu'il retrouve les mêmes résultats.
 - **Test recommandé d'après le plan expérimental déclaré** (Welch pour des
   groupes indépendants, t apparié pour les mêmes sujets), jamais d'après un
   test de normalité, avec son explication ; le test reste modifiable.
@@ -476,6 +480,31 @@ bas chez les malades est reconnu et lu à l'envers (« < 39,6 »). Des
 marqueurs mesurés sur les mêmes patients sont comparés par le test de
 DeLong pour courbes appariées. Exemple « Biomarqueurs diagnostiques ».
 
+### Script Python
+
+**Fichier ▸ Script Python** enregistre deux fichiers à garder ensemble : le
+script, et un CSV des seules colonnes que la figure utilise. Le script
+demande Python avec numpy, pandas, SciPy et matplotlib, pas Plotea :
+
+```bash
+python "Viabilité cellulaire.py"
+```
+
+Il lit le CSV, refait les tests, dessine la figure (PDF et PNG) et affiche
+chaque résultat à côté de celui de Plotea. Tous les types de graphiques et
+tous les tests sont repris. Les tests courants y sont écrits avec SciPy ;
+quelques calculs plus longs (modèle mixte, Friedman exact, courbes ROC, aires)
+sont les fonctions de Plotea, recopiées. Les commentaires suivent la langue de
+l'interface.
+
+Plotea exécute le script avant de l'enregistrer. S'il ne retrouvait pas un
+résultat, vous en seriez averti. Une empreinte des données (SHA-256) signale
+aussi, plus tard, un CSV modifié.
+
+Ne sont pas repris, et le script le dit : l'axe Y interrompu, et la recherche
+d'une place libre pour les noms du volcan. Le script refait un seul
+graphique : pour une figure composite, exportez-les un par un.
+
 ### Plans à deux facteurs
 
 Avec une colonne **Grouper par** et une colonne **Sous-groupe**, Plotea compare
@@ -542,6 +571,8 @@ plotea/
     stats.py       tests, corrections de multiplicité, formatage des p
     fitting.py     modèles d'ajustement et bandes de confiance
     export.py      écriture SVG / PDF / EPS / PNG / TIFF
+    script.py      la figure et ses tests en script Python autonome
+    script_parts.py fonctions recopiées dans ces scripts
     project.py     format .plotea, styles enregistrés
     panel.py       figures composites et lettrage
     transforms.py  normalisation, logarithmes, % du contrôle...
@@ -594,8 +625,8 @@ publié) et le test qui vérifie que Plotea la calcule correctement.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # série rapide, sans fenêtre : 1000 tests, ~1 min 30
-pytest                      # 1324 tests, environ 8 minutes
+pytest -m "not gui"         # série rapide, sans fenêtre : 1317 tests, ~2 min
+pytest                      # 1645 tests, environ 8 minutes
 pytest tests/test_anova.py  # une seule suite
 pytest -k paired            # un seul sujet (les tests appariés)
 ```
@@ -647,6 +678,7 @@ avant chaque commit, et la CI lance toujours la suite complète.
 | `test_modified_mark.py` | un projet est marqué modifié quand il a changé, et seulement alors |
 | `test_safe_saving.py` | enregistrement tout ou rien (processus tué en pleine écriture), versions précédentes et leur conservation |
 | `test_session.py` | icône, disposition mémorisée, dernier dossier |
+| `test_script.py` | script Python exporté : pour chaque type de graphique, test, modèle et correction, il s'exécute, retrouve les résultats de Plotea et dessine la même figure ; aucun réglage d'un projet n'y devient du code |
 | `test_analysis_report.py` | rapport d'analyse : mêmes nombres que le panneau, données jointes conformes à leur empreinte, rien de ce qui doit rester dehors |
 | `test_report.py` | signalement d'un problème : rien qui nomme l'étude ou la personne, rien de perdu si le lien est trop long |
 | `test_updates.py` | nouvelles versions : accord demandé d'abord, une fois par jour, jamais de réseau dans les tests |

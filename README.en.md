@@ -58,6 +58,10 @@ any interface text that has no translation.
   their fingerprint (SHA-256), to check later that they are the same. For
   one plot or the whole project; the data can stay out, the fingerprint
   remains. The original file is named, never its folder.
+- **A standalone Python script** (**File ▸ Python script**): the code that
+  redoes the figure and its tests from the data, without Plotea. To attach to
+  a paper or give to a colleague; Plotea runs it before saving it and checks
+  that it finds the same results.
 - **Recommended test from the declared experimental design** (Welch for
   independent groups, paired t for the same subjects), never from a
   normality test, with its explanation; the test can still be changed.
@@ -448,6 +452,30 @@ the diseased is recognised and read the other way round ("< 39.6").
 Markers measured on the same patients are compared with DeLong's test for
 paired curves. Example "Diagnostic biomarkers".
 
+### Python script
+
+**File ▸ Python script** saves two files to be kept together: the script, and
+a CSV of only the columns the figure uses. The script needs Python with numpy,
+pandas, SciPy and matplotlib, not Plotea:
+
+```bash
+python "Cell viability.py"
+```
+
+It reads the CSV, redoes the tests, draws the figure (PDF and PNG) and prints
+each result beside Plotea's. Every type of plot and every test is covered.
+Common tests are written with SciPy; a few longer computations (mixed model,
+exact Friedman, ROC curves, areas) are Plotea's own functions, copied. The
+comments follow the interface language.
+
+Plotea runs the script before saving it. Should it miss a result, you would be
+told. A fingerprint of the data (SHA-256) also reveals, later on, a CSV that
+was changed.
+
+Not redone, and the script says so: the broken Y axis, and the search for a
+free spot for the names on a volcano plot. The script redoes a single plot:
+for a composite figure, export them one by one.
+
 ### Two-factor designs
 
 With a **Group by** column and a **Subgroup** column, Plotea compares the
@@ -520,6 +548,8 @@ plotea/
     stats.py       tests, multiplicity corrections, p-value formatting
     fitting.py     fit models and confidence bands
     export.py      SVG / PDF / EPS / PNG / TIFF writing
+    script.py      the figure and its tests as a standalone Python script
+    script_parts.py functions copied into those scripts
     project.py     .plotea format, saved styles
     panel.py       composite figures and lettering
     transforms.py  normalization, logarithms, % of control...
@@ -571,8 +601,8 @@ dataset) and the test that checks Plotea computes it correctly.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # quick run, no window: 1000 tests, ~1 min 30
-pytest                      # 1324 tests, about 8 minutes
+pytest -m "not gui"         # quick run, no window: 1317 tests, ~2 min
+pytest                      # 1645 tests, about 8 minutes
 pytest tests/test_anova.py  # a single suite
 pytest -k paired            # a single topic (paired tests)
 ```
@@ -624,6 +654,7 @@ commit, and the CI always runs the whole suite.
 | `test_modified_mark.py` | a project is marked modified when it changed, and only then |
 | `test_safe_saving.py` | all-or-nothing saving (process killed mid-write), earlier versions and how long they are kept |
 | `test_session.py` | icon, remembered layout, last folder |
+| `test_script.py` | exported Python script: for each type of plot, test, model and correction, it runs, finds Plotea's results and draws the same figure; no setting of a project becomes code in it |
 | `test_analysis_report.py` | analysis report: same numbers as the panel, attached data true to their fingerprint, nothing of what must stay out |
 | `test_report.py` | reporting a problem: nothing that names the study or the person, nothing lost when the link is too long |
 | `test_updates.py` | new versions: consent asked first, once a day, never the network in tests |

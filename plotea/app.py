@@ -119,7 +119,25 @@ def selftest_report(app: QApplication, window) -> list[str]:
     lines.append(f"import Prism : {_prism_selftest()}")
     lines.append(f"certificats : {_certificates_selftest()}")
     lines.append(f"rapport PDF : {_report_selftest()}")
+    lines.append(f"script Python : {_script_selftest()}")
     return lines
+
+
+def _script_selftest() -> str:
+    """Export a script and run it: the sources it copies from, and all it
+    imports, have to be in the build."""
+    try:
+        from .core import demo, script
+        from .core.plotspec import PlotSpec
+
+        for ds in (demo.follow_up(), demo.standard_curve()):
+            made = script.build(PlotSpec(**ds.meta["plot"]), ds.df, "essai")
+            outcome = script.check(made, "essai")
+            if not outcome.ok:
+                return f"PERDU ({outcome.error or outcome.different[:3]})"
+    except Exception as exc:
+        return f"PERDU ({type(exc).__name__}: {exc})"
+    return "ok"
 
 
 def _report_selftest() -> str:

@@ -100,4 +100,5 @@ filterwarnings = [
 markers = [
     "slow: tests that render six-figure tables",
     "gui: tests that open a Plotea window (left out of the quick run)",
+    "writes: tests of exported scripts that let them write their figure",
 ]
