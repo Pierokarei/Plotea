@@ -36,31 +36,25 @@ body:
     validations:
       required: true
 
-  - type: dropdown
+  # Des champs de texte et non des listes : Plotea les remplit lui-meme
+  # (Aide -> Signaler un probleme), ce que GitHub ne permet que pour eux.
+  - type: input
     id: system
     attributes:
       label: Système / System
-      options:
-        - Windows 11
-        - Windows 10
-        - macOS (Apple M1 ou plus récent / or later)
-        - macOS (Intel)
-        - Linux
-        - Autre / Other
+      placeholder: "Windows 11, macOS 15.2 (M2), Ubuntu 24.04…"
     validations:
       required: true
 
-  - type: dropdown
+  - type: input
     id: language
     attributes:
       label: Langue de l'interface / Interface language
-      options:
-        - Français
-        - English
+      placeholder: "fr / en"
 
   - type: textarea
     id: log
     attributes:
-      label: Journal des erreurs / Error log
-      description: Menu Aide → Journal des erreurs, puis copiez son contenu ici s'il n'est pas vide. / Help → Error log menu, then paste its content here if it is not empty.
+      label: Détails techniques et journal des erreurs / Technical details and error log
+      description: Rempli par Plotea depuis le menu Aide → Signaler un problème, sans vos données. Sinon, copiez ici Aide → Journal des erreurs. / Filled in by Plotea from Help → Report a problem, without your data. Otherwise paste Help → Error log here.
       render: text

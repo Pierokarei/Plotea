@@ -44,6 +44,7 @@ from .dialogs import (
     ExportDialog,
     ImportDialog,
     LogDialog,
+    ReportDialog,
     TransformDialog,
 )
 from .editing import EditHistory
@@ -336,6 +337,8 @@ class MainWindow(QMainWindow):
         self.a_dark.setCheckable(True)
         self.a_dark.setChecked(self.dark)
         self.a_log = self._act(tr("Journal des erreurs..."), self.show_log)
+        self.a_report = self._act(tr("Signaler un problème..."),
+                                  self.report_problem)
         self.a_about = self._act(tr("À propos"), self.show_about)
         self.a_shortcuts = self._act(tr("Raccourcis clavier"), self.show_shortcuts)
         self.a_prism_guide = self._act(tr("Passer de Prism à Plotea"),
@@ -435,6 +438,7 @@ class MainWindow(QMainWindow):
         m_help.addAction(self.a_validation)
         m_help.addAction(self.a_shortcuts)
         m_help.addAction(self.a_log)
+        m_help.addAction(self.a_report)
         m_help.addSeparator()
         m_help.addAction(self.a_check_updates)
         m_help.addAction(self.a_auto_updates)
@@ -1701,6 +1705,14 @@ class MainWindow(QMainWindow):
         self.canvas.set_desk_color(colors["canvas"])
 
     # ------------------------------------------------------------------
+    def report_problem(self):
+        """A report to read, then GitHub's form filled in with it."""
+        spec = self.current_spec()
+        ds = self.project.get_dataset(spec.dataset) if spec else None
+        dialog = ReportDialog(spec, ds.df.shape if ds else None, self)
+        dialog.exec()
+        dialog.deleteLater()
+
     def show_log(self):
         dialog = LogDialog(self)
         dialog.exec()

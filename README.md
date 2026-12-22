@@ -200,6 +200,16 @@ corrige des calculs pouvant changer des résultats le signale. Menu
 **Aide → Rechercher une mise à jour** à tout moment ; la vérification
 quotidienne s'active et se coupe dans le même menu.
 
+### Signaler un problème
+
+**Aide ▸ Signaler un problème** prépare un ticket GitHub avec ce qui sert à
+comprendre : versions, système, réglages du graphique à l'écran et dernières
+erreurs. Le ticket est public : vos données n'y figurent jamais, et les noms
+de fichiers, de session, de groupes et de colonnes reconnus sont masqués.
+Tout s'affiche avant, et se corrige. Plotea n'envoie rien lui-même : il ouvre
+la page dans votre navigateur, où vous validez. Sans compte GitHub, **Copier
+le rapport** permet de l'envoyer autrement.
+
 ## Prise en main
 
 1. **Fichier ▸ Jeux de données d'exemple** charge un jeu prêt à tracer, ou
@@ -528,8 +538,8 @@ publié) et le test qui vérifie que Plotea la calcule correctement.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # série rapide, sans fenêtre : 706 tests, ~1 min 30
-pytest                      # 1015 tests, environ 8 minutes
+pytest -m "not gui"         # série rapide, sans fenêtre : 736 tests, ~1 min 30
+pytest                      # 1046 tests, environ 8 minutes
 pytest tests/test_anova.py  # une seule suite
 pytest -k paired            # un seul sujet (les tests appariés)
 ```
@@ -574,6 +584,7 @@ avant chaque commit, et la CI lance toujours la suite complète.
 | `test_modified_mark.py` | un projet est marqué modifié quand il a changé, et seulement alors |
 | `test_safe_saving.py` | enregistrement tout ou rien (processus tué en pleine écriture), versions précédentes et leur conservation |
 | `test_session.py` | icône, disposition mémorisée, dernier dossier |
+| `test_report.py` | signalement d'un problème : rien qui nomme l'étude ou la personne, rien de perdu si le lien est trop long |
 | `test_updates.py` | nouvelles versions : accord demandé d'abord, une fois par jour, jamais de réseau dans les tests |
 | `test_docs.py` | page Prism → Plotea : chaque libellé cité existe, liens valides, lacunes annoncées toujours vraies |
 | `test_speed.py` | rapidité : feuille de style posée une fois, avant les widgets ; série rapide sans fenêtre |

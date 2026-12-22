@@ -63,7 +63,7 @@ def test_the_error_hook_reports_instead_of_aborting(qapp, monkeypatch):
     assert "essai de panne" in last.summary
     assert "Traceback" in last.detail, "la trace doit être conservée"
     assert shown, "l'utilisateur n'a rien vu"
-    assert "Journal" in shown[0][2], shown[0][2]
+    assert "Signaler un problème" in shown[0][2], shown[0][2]
 
 
 def test_the_error_hook_survives_a_broken_interface(qapp, monkeypatch):

@@ -208,8 +208,9 @@ def _excepthook(exc_type, exc, tb):
         QMessageBox.warning(
             window, APP_NAME,
             tr("Une opération a échoué :\n\n{error}\n\n"
-               "L'application continue de fonctionner. Le détail est dans "
-               "Aide > Journal des erreurs.").format(
+               "L'application continue de fonctionner. Pour nous aider à "
+               "corriger ce problème : Aide > Signaler un problème."
+               ).format(
                 error=f"{exc_type.__name__}: {exc}"))
     except Exception:
         pass

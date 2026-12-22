@@ -4,7 +4,8 @@ from __future__ import annotations
 import os
 
 import pandas as pd
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QUrl
+from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -30,7 +31,7 @@ from PyQt6.QtWidgets import (
 
 from ..core import dataset as ds_mod
 from ..core import export as export_mod
-from ..core import transforms
+from ..core import report, transforms
 from ..core.themes import MM
 from ..i18n import tr
 from .widgets import CheckList
@@ -532,6 +533,11 @@ class LogDialog(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.addButton(copy, QDialogButtonBox.ButtonRole.ActionRole)
         buttons.addButton(clear, QDialogButtonBox.ButtonRole.ResetRole)
+        if hasattr(parent, "report_problem"):
+            self.btn_report = QPushButton(tr("Signaler un problème..."))
+            self.btn_report.clicked.connect(self._report)
+            buttons.addButton(self.btn_report,
+                              QDialogButtonBox.ButtonRole.ActionRole)
 
         lay = QVBoxLayout(self)
         lay.addWidget(self.view, 1)
@@ -545,12 +551,127 @@ class LogDialog(QDialog):
         where = tr(" - fichier : {path}").format(path=log.path) if log.path else ""
         self.info.setText(tr("{count} événement(s)").format(count=len(log)) + where)
 
+    def _report(self):
+        self.accept()
+        self.parent().report_problem()
+
     def _copy(self):
         QApplication.clipboard().setText(self.diagnostics.LOG.text())
 
     def _clear(self):
         self.diagnostics.LOG.clear()
         self.refresh()
+
+
+class ReportDialog(QDialog):
+    """A problem report, read and corrected before it goes anywhere.
+
+    The page it opens is public: everything that will be on it is on screen
+    first, and can be changed. Plotea itself sends nothing.
+    """
+
+    def __init__(self, spec=None, shape=None, parent=None):
+        super().__init__(parent)
+        self.spec, self.shape = spec, shape
+        self.setWindowTitle(tr("Signaler un problème"))
+        self.resize(680, 600)
+
+        intro = QLabel(tr(
+            "Ce rapport ouvre un ticket <b>public</b> sur GitHub, où un "
+            "compte gratuit est nécessaire. Vos données n'y figurent pas, et "
+            "Plotea masque les noms de fichiers, de groupes et de colonnes "
+            "qu'il reconnaît. Relisez-le et corrigez-le : rien n'est publié "
+            "avant que vous ne validiez le ticket sur GitHub."))
+        intro.setWordWrap(True)
+
+        self.what = QPlainTextEdit()
+        self.what.setPlaceholderText(tr(
+            "Ce que vous avez vu, et ce que vous attendiez à la place."))
+        self.what.setMaximumHeight(130)
+        self.what.setTabChangesFocus(True)
+
+        self.chk_plot = QCheckBox(tr(
+            "Décrire le graphique à l'écran (réglages, sans aucun nom)"))
+        self.chk_plot.setChecked(spec is not None)
+        self.chk_plot.setEnabled(spec is not None)
+        self.chk_errors = QCheckBox(tr("Joindre les dernières erreurs"))
+        found = bool(report.errors())
+        self.chk_errors.setChecked(found)
+        self.chk_errors.setEnabled(found)
+        for box in (self.chk_plot, self.chk_errors):
+            box.toggled.connect(self.refresh)
+
+        self.details = QPlainTextEdit()
+        self.details.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+        self.details.setStyleSheet(
+            "font-family: Consolas, Menlo, monospace;")
+
+        self.info = QLabel()
+        self.info.setWordWrap(True)
+        self.info.setProperty("hint", True)
+        self.info.hide()
+
+        self.btn_open = QPushButton(tr("Ouvrir GitHub"))
+        self.btn_open.setDefault(True)
+        self.btn_open.clicked.connect(self._open)
+        self.btn_copy = QPushButton(tr("Copier le rapport"))
+        self.btn_copy.setToolTip(tr(
+            "Pour l'envoyer autrement, par exemple sans compte GitHub"))
+        self.btn_copy.clicked.connect(self._copy)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.button(QDialogButtonBox.StandardButton.Close).setText(
+            tr("Fermer"))
+        buttons.rejected.connect(self.reject)
+        buttons.addButton(self.btn_copy,
+                          QDialogButtonBox.ButtonRole.ActionRole)
+        buttons.addButton(self.btn_open,
+                          QDialogButtonBox.ButtonRole.ActionRole)
+
+        lay = QVBoxLayout(self)
+        lay.addWidget(intro)
+        lay.addWidget(QLabel(tr("Ce qui s'est passé")))
+        lay.addWidget(self.what)
+        lay.addWidget(self.chk_plot)
+        lay.addWidget(self.chk_errors)
+        lay.addWidget(QLabel(tr("Ce que Plotea ajoute (modifiable)")))
+        lay.addWidget(self.details, 1)
+        lay.addWidget(self.info)
+        lay.addWidget(buttons)
+        self.refresh()
+
+    def refresh(self):
+        self.details.setPlainText(report.technical(
+            self.spec if self.chk_plot.isChecked() else None, self.shape,
+            self.chk_errors.isChecked()))
+
+    def _say(self, message: str):
+        self.info.setText(message)
+        self.info.show()
+
+    def _copy(self):
+        QApplication.clipboard().setText(report.text(
+            self.what.toPlainText(), self.details.toPlainText()))
+        self._say(tr("Rapport copié."))
+
+    def _open(self):
+        address, rest = report.link(self.what.toPlainText(),
+                                    self.details.toPlainText())
+        if rest:
+            QApplication.clipboard().setText(rest)
+        # already encoded: parsed as such, or "%2B" would come back a "+"
+        url = QUrl.fromEncoded(address.encode("ascii"))
+        if not QDesktopServices.openUrl(url):
+            self._copy()
+            self._say(tr("Le navigateur ne s'ouvre pas. Le rapport est "
+                         "copié : collez-le dans un ticket sur {url}").format(
+                             url=report.NEW_ISSUE))
+        elif rest:
+            self._say(tr("Le rapport est trop long pour le lien : la suite "
+                         "est copiée. Dans GitHub, collez-la là où c'est "
+                         "indiqué."))
+        else:
+            self._say(tr("Le ticket est prêt dans votre navigateur : "
+                         "complétez-le, puis validez-le."))
 
 
 class VersionsDialog(QDialog):

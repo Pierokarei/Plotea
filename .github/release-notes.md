@@ -49,9 +49,9 @@ Si Qt signale une bibliothèque manquante :
 
 ### Un problème ?
 
-Signalez-le dans l'onglet [Issues](https://github.com/Pierokarei/Plotea/issues/new/choose).
-Le menu **Aide → Journal des erreurs** de Plotea contient le détail
-technique à joindre.
+Le menu **Aide → Signaler un problème** de Plotea prépare un ticket avec le
+détail technique utile, sans vos données. Si Plotea ne démarre pas, écrivez-le
+[directement](https://github.com/Pierokarei/Plotea/issues/new/choose).
 
 ---
 
@@ -102,6 +102,6 @@ If Qt reports a missing library:
 
 ### Something wrong?
 
-Report it in the [Issues](https://github.com/Pierokarei/Plotea/issues/new/choose)
-tab. Plotea's **Help → Error log** menu holds the technical details to
-attach.
+Plotea's **Help → Report a problem** menu prepares an issue with the useful
+technical details, without your data. If Plotea does not start, write it
+[directly](https://github.com/Pierokarei/Plotea/issues/new/choose).

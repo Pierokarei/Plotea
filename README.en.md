@@ -189,6 +189,16 @@ downloaded or installed without you. A version that fixes calculations
 which may change results says so. **Help → Check for updates** at any
 time; the daily check is turned on and off in the same menu.
 
+### Reporting a problem
+
+**Help ▸ Report a problem** prepares a GitHub issue with what it takes to
+understand: versions, system, settings of the plot on screen and latest
+errors. The issue is public: your data are never in it, and the names of
+files, accounts, groups and columns Plotea recognises are masked. Everything
+is shown first, and can be corrected. Plotea sends nothing itself: it opens
+the page in your browser, where you submit it. Without a GitHub account,
+**Copy the report** lets you send it another way.
+
 ## Getting started
 
 1. **File ▸ Example datasets** loads a dataset ready to plot, or
@@ -510,8 +520,8 @@ dataset) and the test that checks Plotea computes it correctly.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # quick run, no window: 706 tests, ~1 min 30
-pytest                      # 1015 tests, about 8 minutes
+pytest -m "not gui"         # quick run, no window: 736 tests, ~1 min 30
+pytest                      # 1046 tests, about 8 minutes
 pytest tests/test_anova.py  # a single suite
 pytest -k paired            # a single topic (paired tests)
 ```
@@ -556,6 +566,7 @@ commit, and the CI always runs the whole suite.
 | `test_modified_mark.py` | a project is marked modified when it changed, and only then |
 | `test_safe_saving.py` | all-or-nothing saving (process killed mid-write), earlier versions and how long they are kept |
 | `test_session.py` | icon, remembered layout, last folder |
+| `test_report.py` | reporting a problem: nothing that names the study or the person, nothing lost when the link is too long |
 | `test_updates.py` | new versions: consent asked first, once a day, never the network in tests |
 | `test_docs.py` | Prism → Plotea page: every label quoted exists, links land, stated gaps still true |
 | `test_speed.py` | speed: stylesheet set once, before the widgets; quick run without windows |
