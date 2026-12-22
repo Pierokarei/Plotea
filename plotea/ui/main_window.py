@@ -1829,6 +1829,9 @@ class MainWindow(QMainWindow):
             "Suppr         Effacer les cellules sélectionnées")))
 
     def closeEvent(self, event):
+        if self.files.saving:
+            event.ignore()          # Annuler is there to stop it first
+            return
         # The same question as Ctrl+N and Ouvrir, asked by the same code:
         # this copy used to close the window even when "Enregistrer" was
         # followed by a cancelled file dialog, and the work was gone.

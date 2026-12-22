@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import os
 
-from PyQt6.QtCore import QObject
-from PyQt6.QtWidgets import QFileDialog, QMessageBox
+from PyQt6.QtCore import QObject, Qt
+from PyQt6.QtWidgets import QFileDialog, QMessageBox, QProgressDialog
 
 from ..core import demo, diagnostics, versions
 from ..core import project as project_mod
@@ -24,11 +24,16 @@ FILTER = "Projet Plotea (*.plotea)"
 class ProjectFiles(QObject):
     """The project of one window, and its comings and goings on disk."""
 
+    #: Values above which a save may take long enough to be followed.
+    LONG = 200_000
+
     def __init__(self, window, app_name: str = "Plotea"):
         super().__init__(window)
         self.window = window
         self.app_name = app_name
         self._autosave_warned = False
+        #: A save is being written, and the interface still answers.
+        self.saving = False
 
     # ------------------------------------------------------------------
     # creation
@@ -72,7 +77,7 @@ class ProjectFiles(QObject):
         own file or its modified flag: this is a net, not a save.
         """
         window = self.window
-        if not window.project.dirty:
+        if not window.project.dirty or self.saving:
             return False
         try:
             project_mod.write_recovery(window.project)
@@ -249,12 +254,47 @@ class ProjectFiles(QObject):
                 date=entry["saved"].strftime(tr("%d/%m/%Y à %H:%M"))), 12000)
         return True
 
+    def _write(self, project: Project):
+        """Save, with a way to follow it and to stop it when it is long."""
+        cells = sum(ds.df.size for ds in project.datasets)
+        if cells < self.LONG:
+            project.save(project.path)
+            return
+        dialog = QProgressDialog(tr("Enregistrement du projet..."),
+                                 tr("Annuler"), 0, 100, self.window)
+        dialog.setWindowTitle(self.app_name)
+        # the project must not change while it is being written
+        dialog.setWindowModality(Qt.WindowModality.WindowModal)
+        dialog.setMinimumDuration(700)
+        dialog.setAutoClose(False)
+        dialog.setAutoReset(False)
+
+        def progress(done, total):
+            dialog.setValue(round(100 * done / max(total, 1)))
+            if dialog.wasCanceled():
+                raise project_mod.SaveCancelled
+
+        self.saving = True
+        try:
+            project.save(project.path, progress)
+        finally:
+            self.saving = False
+            dialog.close()
+            dialog.deleteLater()
+
     def save(self) -> bool:
         window = self.window
+        if self.saving:
+            return False
         if not window.project.path:
             return self.save_as()
         try:
-            window.project.save(window.project.path)
+            self._write(window.project)
+        except project_mod.SaveCancelled:
+            window.statusBar().showMessage(tr(
+                "Enregistrement interrompu - le fichier précédent est "
+                "intact"), 6000)
+            return False
         except Exception as exc:
             QMessageBox.critical(
                 window, self.app_name,

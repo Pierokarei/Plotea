@@ -19,6 +19,13 @@ class Exploding(pd.DataFrame):
         raise OSError("plus de place sur le disque")
 
 
+@pytest.fixture(autouse=True)
+def every_table_is_written(monkeypatch):
+    """A table kept from the previous save would never meet the full disk."""
+    monkeypatch.setattr(project_mod, "KEEP_BYTES", -1)
+    project_mod._written.clear()
+
+
 def two_tables(tmp_path) -> str:
     project = Project(name="Thèse")
     project.add_dataset(Dataset("Manip 1", pd.DataFrame({"x": [1.0, 2.0]})))

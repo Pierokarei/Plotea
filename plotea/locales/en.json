@@ -330,6 +330,8 @@
  "Empreinte du fichier, au moment du rapport": "File's fingerprint, when the report was made",
  "Encoche (IC médiane)": "Notch (median CI)",
  "Encodage": "Encoding",
+ "Enregistrement du projet...": "Saving the project...",
+ "Enregistrement interrompu - le fichier précédent est intact": "Saving stopped - the previous file is intact",
  "Enregistrer": "Save",
  "Enregistrer le projet": "Save the project",
  "Enregistrer le rapport...": "Save the report...",

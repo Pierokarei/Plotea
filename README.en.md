@@ -334,6 +334,9 @@ saving it restores it, and the state it replaces is kept in turn. A
 project renamed or moved keeps its history, and a file that no longer
 opens offers its last version.
 
+A long save shows its progress and can be stopped: the previous file stays
+intact. An unchanged table is not written again.
+
 ### Agreement of two methods (Bland-Altman)
 
 Two columns, one per method, one row per subject: the **Bland-Altman**
@@ -526,8 +529,8 @@ dataset) and the test that checks Plotea computes it correctly.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # quick run, no window: 784 tests, ~1 min 30
-pytest                      # 1099 tests, about 8 minutes
+pytest -m "not gui"         # quick run, no window: 829 tests, ~1 min 30
+pytest                      # 1145 tests, about 8 minutes
 pytest tests/test_anova.py  # a single suite
 pytest -k paired            # a single topic (paired tests)
 ```
@@ -543,6 +546,7 @@ commit, and the CI always runs the whole suite.
 | `test_pzfx.py` | Prism import, checked on real Prism files |
 | `test_contingency.py` | Fisher, chi-square, odds ratio and relative risk, checked against published results |
 | `test_layout.py` | group names that never overlap, the journal's font and editable text in exported files |
+| `test_performance.py` | nothing is computed or written twice, and the least changed value always is; a save stopped without loss |
 | `test_fit_names.py` | fitted parameters: “Bottom” is the lower plateau even when the curve falls, and it is the one compared |
 | `test_fit_compare.py` | curve comparison, checked against the analysis of covariance and on its false-alarm rate |
 | `test_methods.py` | Methods paragraph: the test named is the one that ran, both languages match |

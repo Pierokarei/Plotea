@@ -353,6 +353,9 @@ toucher au fichier ; l'enregistrer la rétablit, et l'état qu'elle remplace
 est conservé à son tour. Un projet renommé ou déplacé garde son historique,
 et un fichier qui ne s'ouvre plus propose sa dernière version.
 
+Un enregistrement long montre son avancement et peut être interrompu :
+l'ancien fichier reste intact. Une table inchangée n'est pas réécrite.
+
 ### Concordance de deux méthodes (Bland-Altman)
 
 Deux colonnes, une par méthode, une ligne par sujet : le graphique
@@ -545,8 +548,8 @@ publié) et le test qui vérifie que Plotea la calcule correctement.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # série rapide, sans fenêtre : 784 tests, ~1 min 30
-pytest                      # 1099 tests, environ 8 minutes
+pytest -m "not gui"         # série rapide, sans fenêtre : 829 tests, ~1 min 30
+pytest                      # 1145 tests, environ 8 minutes
 pytest tests/test_anova.py  # une seule suite
 pytest -k paired            # un seul sujet (les tests appariés)
 ```
@@ -562,6 +565,7 @@ avant chaque commit, et la CI lance toujours la suite complète.
 | `test_pzfx.py` | import Prism, vérifié sur de vrais fichiers Prism |
 | `test_contingency.py` | Fisher, khi², odds ratio et risque relatif, vérifiés sur des résultats publiés |
 | `test_layout.py` | noms de groupes sans chevauchement, police du journal et texte éditable dans les fichiers exportés |
+| `test_performance.py` | rien n'est calculé ni réécrit deux fois, et la moindre valeur changée l'est toujours ; enregistrement interrompu sans perte |
 | `test_fit_names.py` | paramètres ajustés : « Bas » est le plateau inférieur, même quand la courbe descend, et c'est lui que l'on compare |
 | `test_fit_compare.py` | comparaison de courbes, vérifiée contre l'analyse de covariance et sur son taux de fausses alertes |
 | `test_methods.py` | paragraphe Méthodes : le test nommé est celui qui a tourné, les deux langues se correspondent |

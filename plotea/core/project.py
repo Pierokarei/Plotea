@@ -6,14 +6,19 @@ A .plotea file is a zip archive:
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import pickle
 import re
 import uuid
 import zipfile
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from datetime import datetime
+from functools import partial
 
+import numpy as np
 import pandas as pd
 
 from ..i18n import tr
@@ -61,6 +66,67 @@ def _read_table(handle, kinds: dict | None) -> pd.DataFrame:
         # a table whose every column was deleted is written as an empty
         # file; it used to make the whole project impossible to reopen
         return pd.DataFrame()
+
+
+class SaveCancelled(Exception):
+    """Raised by whoever follows the progress, to call a save off."""
+
+
+#: Rows written between two words on the progress.
+CHUNK = 20_000
+#: Above this many bytes a table is packed lightly: a tenth larger on the
+#: disk, several times faster.
+BIG = 4_000_000
+#: Tables kept as written, for the next save: most saves change one plot,
+#: and writing every number out again is what takes the time.
+KEEP_BYTES = 64_000_000
+_written: OrderedDict = OrderedDict()
+
+
+def _table_key(df: pd.DataFrame) -> bytes:
+    """A digest of every value, its type and its column: one bit changed
+    anywhere is another table."""
+    digest = hashlib.blake2b(repr((list(df.columns), len(df))).encode(),
+                             digest_size=20)
+    for i in range(df.shape[1]):
+        column = df.iloc[:, i]
+        digest.update(str(column.dtype).encode())
+        plain = getattr(column.dtype, "kind", "O") in "biufc" \
+            and isinstance(column.dtype, np.dtype)
+        digest.update(np.ascontiguousarray(column.to_numpy()).tobytes()
+                      if plain else pickle.dumps(column.tolist()))
+    return digest.digest()
+
+
+def _table_text(df: pd.DataFrame, tell=None) -> bytes:
+    """The table as CSV, `tell(rows)` being called as it goes."""
+    key = _table_key(df)
+    if key in _written:
+        _written.move_to_end(key)
+        if tell:
+            tell(len(df))
+        return _written[key]
+    # pandas writes a column of dates in the shortest form that holds them
+    # all: in parts, each part would choose its own
+    dates = any(getattr(kind, "kind", "O") in "mM" for kind in df.dtypes)
+    if len(df) <= CHUNK or dates:
+        text = df.to_csv(index=False)
+        if tell:
+            tell(len(df))
+    else:
+        parts = []
+        for start in range(0, len(df), CHUNK):
+            part = df.iloc[start:start + CHUNK]
+            parts.append(part.to_csv(index=False, header=start == 0))
+            if tell:
+                tell(len(part))
+        text = "".join(parts)
+    content = text.encode("utf-8")
+    if len(content) <= KEEP_BYTES:
+        _written[key] = content
+        while sum(map(len, _written.values())) > KEEP_BYTES:
+            _written.popitem(last=False)
+    return content
 
 
 @dataclass
@@ -197,22 +263,31 @@ class Project:
             "panels": [p.to_dict() for p in self.panels],
         }
 
-    def write_to(self, path: str) -> str:
+    def write_to(self, path: str, progress=None) -> str:
         """Write the archive at `path` without claiming it as our own file.
 
         Separate from save() because a backup copy must not make the project
         believe it has been saved, nor move it to another file.
+        `progress(done, total)`, in rows, may raise to call the writing off.
         """
         meta = self.to_json()
+        total = sum(len(ds.df) for ds in self.datasets)
+        done = 0
+
+        def tell(rows):
+            nonlocal done
+            done += rows
+            progress(done, total)
         with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
             zf.writestr("project.json", json.dumps(meta, indent=2,
                                                    ensure_ascii=False))
             for entry, ds in zip(meta["datasets"], self.datasets):
-                zf.writestr(entry["file"],
-                            ds.df.to_csv(index=False, encoding="utf-8"))
+                text = _table_text(ds.df, tell if progress else None)
+                zf.writestr(entry["file"], text,
+                            compresslevel=1 if len(text) > BIG else None)
         return path
 
-    def save(self, path: str) -> str:
+    def save(self, path: str, progress=None) -> str:
         """Write the project, never at the expense of the previous file.
 
         All or nothing (safefile): written beside the target, forced to
@@ -233,8 +308,10 @@ class Project:
                 diagnostics.exception("Version précédente non conservée",
                                       exc)
 
-        safefile.write_atomic(path, self.write_to,
-                              verify=lambda partial: self.check(partial),
+        write = self.write_to if progress is None else partial(
+            self.write_to, progress=progress)
+        safefile.write_atomic(path, write,
+                              verify=lambda written: self.check(written),
                               before_replace=keep_previous)
         self.path = path
         self.dirty = False

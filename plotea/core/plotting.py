@@ -16,6 +16,7 @@ from ..i18n import tr
 from . import auc, diagnostics, fitting, roc, summary
 from . import stats as st
 from .enums import ERROR_TYPE, STATS_TEST
+from .memo import recall
 from .plotspec import PlotSpec
 from .summary import Summary
 from .themes import HATCHES, Theme, color_cycle, get_theme
@@ -551,8 +552,9 @@ def draw_bar(ax, df, spec, theme, info):
                 return positions, tops
         else:
             info.stat_groups = cells
-        info.anova, info.anova_message = st.two_way_anova(
-            design, spec.group or "Facteur A", spec.subgroup or "Facteur B")
+        info.anova, info.anova_message = recall(
+            st.two_way_anova, design, spec.group or "Facteur A",
+            spec.subgroup or "Facteur B")
         return positions, tops
 
     groups = summed or extract_groups(df, spec)
@@ -942,7 +944,7 @@ def interpolate_unknowns(df: pd.DataFrame, spec: PlotSpec,
         result = fits.get(series)
         # the interval counts the sample's own replicates: their mean
         # scatters less than one reading
-        found = (fitting.inverse(result, mean, replicates=ys.size)
+        found = (recall(fitting.inverse, result, mean, replicates=ys.size)
                  if result is not None else fitting.Inverse())
         row = {"Série": series} if several else {}
         row.update({"Échantillon": label, "n": int(ys.size),
@@ -1020,7 +1022,7 @@ def draw_xy(ax, df, spec, theme, info):
 
         if spec.fit_model != "none":
             x_fit, y_fit = points.get(s.label, (s.x, s.y))
-            res = fitting.fit(x_fit, y_fit, spec.fit_model,
+            res = recall(fitting.fit, x_fit, y_fit, spec.fit_model,
                               extrapolate=spec.fit_extrapolate)
             if res and res.ok:
                 info.fits[s.label] = res
@@ -1070,8 +1072,8 @@ def draw_xy(ax, df, spec, theme, info):
         info.interpolations = rows
 
     if spec.fit_model != "none" and spec.fit_compare:
-        info.fit_comparison = fitting.compare_fits(
-            points, spec.fit_model, spec.fit_compare)
+        info.fit_comparison = recall(
+            fitting.compare_fits, points, spec.fit_model, spec.fit_compare)
         if not info.fit_comparison.ok:
             info.warnings.append(info.fit_comparison.message)
 
@@ -1171,7 +1173,8 @@ def draw_survival(ax, df: pd.DataFrame, spec: PlotSpec, theme: Theme,
         chi2, p, _ = st.logrank(curves)
         info.omnibus = ("Log-rank", chi2, p)
         if len(curves) > 2:
-            info.comparisons = st.logrank_pairs(curves, spec.stats_correction)
+            info.comparisons = recall(st.logrank_pairs, curves,
+                                      spec.stats_correction)
     return {}, {}
 
 
@@ -1462,7 +1465,7 @@ def draw_roc(ax, df: pd.DataFrame, spec: PlotSpec, theme: Theme,
             "Spéc. IC bas": 100 * found.spec_ci[0],
             "Spéc. IC haut": 100 * found.spec_ci[1]})
     info.series = info.groups = list(results)
-    info.descriptives = st.describe(groups)
+    info.descriptives = recall(st.describe, groups)
 
     # markers measured on the same subjects: DeLong's paired test
     pairs = list(itertools.combinations(results, 2))
@@ -2252,10 +2255,10 @@ def draw_into(ax, spec: PlotSpec, df: pd.DataFrame,
     elif spec.is_categorical:
         groups = info.stat_groups or extract_groups(df, spec)
         info.groups = list(groups)
-        info.descriptives = st.describe(groups)
+        info.descriptives = recall(st.describe, groups)
         # Flagging outliers is descriptive, not inferential: it does not wait
         # for the comparisons to be switched on, and it never drops a point.
-        info.outliers = st.outliers(groups)
+        info.outliers = recall(st.outliers, groups)
         if spec.stats_enabled and positions:
             _run_statistics(ax, groups, positions, tops, spec, theme, df, info)
 
@@ -2353,7 +2356,7 @@ def _run_statistics(ax, groups, positions, tops, spec: PlotSpec, theme: Theme,
     """Compare the groups and draw the brackets, or explain why it cannot."""
     test = spec.stats_test
     if not spec.uses_summary:
-        info.diagnostics = st.assumption_checks(groups)
+        info.diagnostics = recall(st.assumption_checks, groups)
     elif test not in summary.TESTS:
         info.warnings.append(tr(
             "« {test} » demande les mesures : à partir de moyennes, de SD et "
@@ -2396,7 +2399,7 @@ def _run_statistics(ax, groups, positions, tops, spec: PlotSpec, theme: Theme,
             return
 
     if test == "rm_anova":
-        rows, message = st.repeated_measures_anova(paired)
+        rows, message = recall(st.repeated_measures_anova, paired)
         info.anova, info.anova_message = rows, message
         info.anova_title = "ANOVA à mesures répétées"
         if rows:
@@ -2406,8 +2409,8 @@ def _run_statistics(ax, groups, positions, tops, spec: PlotSpec, theme: Theme,
         elif message:
             info.warnings.append(message)
     elif len(groups) > 2 and info.stat_pairs is None:
-        info.omnibus = st.omnibus(groups, test)
-    comps = st.pairwise(groups, test, spec.stats_correction,
+        info.omnibus = recall(st.omnibus, groups, test)
+    comps = recall(st.pairwise, groups, test, spec.stats_correction,
                         spec.stats_mode, spec.stats_control,
                         pairs=info.stat_pairs, paired=paired,
                         posthoc=spec.posthoc)
