@@ -26,7 +26,14 @@ from PyQt6.QtWidgets import (
 )
 
 from .. import __version__, i18n
-from ..core import demo, plotting, summary
+from ..core import (
+    analysis_report,
+    demo,
+    diagnostics,
+    plotting,
+    safefile,
+    summary,
+)
 from ..core import export as export_mod
 from ..core import project as project_mod
 from ..core.dataset import empty_dataset
@@ -41,6 +48,7 @@ from .canvas import PlotCanvas
 from .data_view import DataPanel
 from .dialogs import (
     AboutDialog,
+    AnalysisReportDialog,
     ExportDialog,
     ImportDialog,
     LogDialog,
@@ -294,6 +302,9 @@ class MainWindow(QMainWindow):
                                   tr("SVG, PDF, PNG 600 dpi..."))
         self.a_export_all = self._act(tr("Exporter toutes les figures..."),
                                       self.export_all)
+        self.a_analysis_report = self._act(
+            tr("Rapport d'analyse..."), self.export_report,
+            tip=tr("Figure, résultats, Méthodes et données en un document"))
         self.a_quit = self._act(tr("Quitter"), self.close, "Ctrl+Q")
 
         self.a_undo = self._act(tr("Annuler"), self.undo, "Ctrl+Z")
@@ -376,6 +387,7 @@ class MainWindow(QMainWindow):
         m_file.addSeparator()
         m_file.addAction(self.a_export)
         m_file.addAction(self.a_export_all)
+        m_file.addAction(self.a_analysis_report)
         m_file.addSeparator()
         m_file.addAction(self.a_quit)
 
@@ -566,7 +578,7 @@ class MainWindow(QMainWindow):
         excluded values left out, table types Plotea cannot draw yet, the
         graphs that stay behind in Prism - is said once, at the end.
         """
-        from ..core import diagnostics, pzfx
+        from ..core import pzfx
 
         name = os.path.basename(path)
         try:
@@ -1496,6 +1508,75 @@ class MainWindow(QMainWindow):
             return
         self.canvas.refresh()
         self.statusBar().showMessage(tr("Exporté : {path}").format(path=path), 6000)
+
+    def export_report(self):
+        """One document with all a figure rests on: PDF, or HTML."""
+        panel, spec = self.current_panel(), self.current_spec()
+        shown = panel or spec
+        if shown is None:
+            return
+        plots, panels = self.project.plots, self.project.panels
+        dialog = AnalysisReportDialog(shown.name, len(plots) + len(panels),
+                                      self)
+        accepted = dialog.exec() == AnalysisReportDialog.DialogCode.Accepted
+        everything = dialog.cmb_scope.currentData() == "all"
+        with_data = dialog.chk_data.isChecked()
+        then_open = dialog.chk_open.isChecked()
+        dialog.deleteLater()
+        if not accepted:
+            return
+        if not everything and panel is not None:
+            # a composite figure, and the analysis of each plot it shows
+            named = self.project.specs_by_name()
+            plots = [named[n] for n in dict.fromkeys(panel.plots)
+                     if n in named]
+            panels = [panel]
+        elif not everything:
+            plots, panels = [spec], []
+
+        what = tr(self.project.name) if everything else shown.name
+        safe = "".join(c if c.isalnum() or c in " -_" else "_"
+                       for c in what).strip() or "figure"
+        folder = (os.path.dirname(self.project.path) if self.project.path
+                  else self.last_dir())
+        path, kind = QFileDialog.getSaveFileName(
+            self, tr("Rapport d'analyse"),
+            os.path.join(folder, tr("Rapport - {name}").format(name=safe)
+                         + ".pdf"),
+            tr("Document PDF (*.pdf);;Page HTML autonome (*.html)"))
+        if not path:
+            return
+        web = path.lower().endswith((".html", ".htm")) or (
+            "html" in kind and not path.lower().endswith(".pdf"))
+        if not path.lower().endswith((".html", ".htm") if web else ".pdf"):
+            path += ".html" if web else ".pdf"
+
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            report = analysis_report.build(self.project, plots, panels,
+                                           with_data)
+            if web:
+                safefile.write_text(path, report.html())
+            else:
+                from .pdf import pdf_bytes
+                content = pdf_bytes(report)
+
+                def write(partial):
+                    with open(partial, "wb") as handle:
+                        handle.write(content)
+                safefile.write_atomic(path, write)
+        except Exception as exc:
+            QApplication.restoreOverrideCursor()
+            diagnostics.exception("Rapport d'analyse impossible", exc)
+            QMessageBox.critical(self, APP_NAME, tr(
+                "Rapport impossible :\n{error}").format(error=exc))
+            return
+        QApplication.restoreOverrideCursor()
+        self._remember_dir(path)
+        self.statusBar().showMessage(
+            tr("Rapport enregistré : {path}").format(path=path), 6000)
+        if then_open:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(path))
 
     def export_all(self):
         folder = QFileDialog.getExistingDirectory(

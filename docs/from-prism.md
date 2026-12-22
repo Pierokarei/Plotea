@@ -91,7 +91,9 @@ nonparametric tests are chosen explicitly.
 
 What Prism does not have: the **“Methods”** tab writes the paragraph to
 paste into the paper, in English or French, from what was actually
-computed.
+computed; and
+**“File” ▸ “Analysis report...”** gathers the figure, the results, the settings
+and the data in one PDF or HTML page.
 
 ## 4. Formatting and exporting
 

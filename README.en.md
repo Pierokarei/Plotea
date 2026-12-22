@@ -52,6 +52,12 @@ any interface text that has no translation.
   bars and sample sizes, the test actually run, the correction, the star
   thresholds, the fit model, the software versions. It describes what
   Plotea computed, never what it did not do.
+- **An analysis report in one document** (**File ▸ Analysis report**), as a
+  PDF or a standalone HTML page: figure, settings, every result, warnings,
+  Methods in French and in English, software versions, and the data with
+  their fingerprint (SHA-256), to check later that they are the same. For
+  one plot or the whole project; the data can stay out, the fingerprint
+  remains. The original file is named, never its folder.
 - **Recommended test from the declared experimental design** (Welch for
   independent groups, paired t for the same subjects), never from a
   normality test, with its explanation; the test can still be changed.
@@ -74,9 +80,9 @@ any interface text that has no translation.
 - **French or English interface**, down to Qt's standard dialogs: the closing
   prompt offers "Save / Quit without saving / Cancel" in English, and
   "Enregistrer / Quitter sans enregistrer / Annuler" in French.
-- **One statistical test per figure**: assumptions are checked once across
-  all groups rather than case by case, so Student's t and Mann-Whitney never
-  end up mixed in the same legend.
+- **One statistical test per figure**: the same for every pair rather than
+  chosen case by case, so Student's t and Mann-Whitney never end up mixed in
+  the same legend.
 - **Undo / redo** on data as well as formatting, with quick successive edits
   merged into a single step.
 - **Large datasets**: beyond a few thousand points, series are rasterized in
@@ -520,8 +526,8 @@ dataset) and the test that checks Plotea computes it correctly.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # quick run, no window: 736 tests, ~1 min 30
-pytest                      # 1046 tests, about 8 minutes
+pytest -m "not gui"         # quick run, no window: 768 tests, ~1 min 30
+pytest                      # 1083 tests, about 8 minutes
 pytest tests/test_anova.py  # a single suite
 pytest -k paired            # a single topic (paired tests)
 ```
@@ -566,6 +572,7 @@ commit, and the CI always runs the whole suite.
 | `test_modified_mark.py` | a project is marked modified when it changed, and only then |
 | `test_safe_saving.py` | all-or-nothing saving (process killed mid-write), earlier versions and how long they are kept |
 | `test_session.py` | icon, remembered layout, last folder |
+| `test_analysis_report.py` | analysis report: same numbers as the panel, attached data true to their fingerprint, nothing of what must stay out |
 | `test_report.py` | reporting a problem: nothing that names the study or the person, nothing lost when the link is too long |
 | `test_updates.py` | new versions: consent asked first, once a day, never the network in tests |
 | `test_docs.py` | Prism → Plotea page: every label quoted exists, links land, stated gaps still true |

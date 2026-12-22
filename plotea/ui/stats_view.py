@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import html
-import math
 
 import pandas as pd
 from PyQt6.QtCore import QSize, Qt
@@ -28,7 +27,7 @@ from PyQt6.QtWidgets import (
 )
 
 from .. import i18n
-from ..core import fitting, plotting
+from ..core import results
 from ..core.methods import methods_text
 from ..i18n import tr
 
@@ -46,22 +45,6 @@ def _table() -> QTableWidget:
     return t
 
 
-#: Columns whose values are Plotea's own words (test names, ANOVA sources)
-#: rather than the user's: only these are translated. A group the user named
-#: "Contrôle" stays "Contrôle" whatever the interface language.
-VOCABULARY = ("Test", "Source", "Mesure")
-
-
-def _shown(value, key: str) -> str:
-    return tr(value) if key in VOCABULARY and isinstance(value, str) \
-        else value
-
-
-def display_rows(rows: list[dict]) -> list[dict]:
-    """Rows as the panel shows them, for copying and exporting."""
-    return [{tr(k): _shown(v, k) for k, v in row.items()} for row in rows]
-
-
 def _fill(table: QTableWidget, rows: list[dict], highlight: str = ""):
     table.clear()
     if not rows:
@@ -75,13 +58,7 @@ def _fill(table: QTableWidget, rows: list[dict], highlight: str = ""):
     for r, data in enumerate(rows):
         for c, key in enumerate(cols):
             value = data.get(key)
-            if isinstance(value, float):
-                text = ("-" if math.isnan(value) else
-                        (f"{value:.3g}" if abs(value) < 1e-3 or
-                         abs(value) >= 1e5 else f"{value:.4g}"))
-            else:
-                text = str(_shown(value, key))
-            item = QTableWidgetItem(text)
+            item = QTableWidgetItem(results.cell(value, key))
             if isinstance(value, (int, float)):
                 item.setTextAlignment(int(Qt.AlignmentFlag.AlignRight
                                           | Qt.AlignmentFlag.AlignVCenter))
@@ -94,35 +71,6 @@ def _fill(table: QTableWidget, rows: list[dict], highlight: str = ""):
                 else:
                     item.setForeground(QColor("#8A929C"))
             table.setItem(r, c, item)
-
-
-def comparison_block(comparison) -> str:
-    """The fits tab's account of a comparison: the test, then the values."""
-    title = f"=== {tr('Comparaison des courbes')} ==="
-    if not comparison.ok:
-        return f"{title}\n{comparison.message}"
-    what = (tr("Une seule courbe pour toutes les séries ?")
-            if comparison.shared == fitting.ONE_CURVE else
-            tr("{param} différent entre les séries ?").format(
-                param=tr(comparison.shared)))
-    lines = [title, what,
-             tr("Test F des sommes de carrés supplémentaires : F({num}, {den})"
-                " = {F:.4g}, p = {p:.4g}").format(
-                 num=comparison.df_num, den=comparison.df_den,
-                 F=comparison.F, p=comparison.p),
-             tr("Conclusion : différent (p < 0,05).") if comparison.differs
-             else tr("Conclusion : pas de différence démontrée (p >= 0,05).")]
-    names = list(comparison.common)
-    for label, params in comparison.free.items():
-        values = ", ".join(f"{tr(name)} = {params[name]:.4g}"
-                           for name in names)
-        lines.append(tr("  {label} (ajustement libre, n = {n}) : {values}"
-                        ).format(label=label, n=comparison.n.get(label, "?"),
-                                 values=values))
-    common = ", ".join(f"{tr(name)} = {value:.4g}"
-                       for name, value in comparison.common.items())
-    lines.append(tr("  Valeur commune : {values}").format(values=common))
-    return "\n".join(lines)
 
 
 class _AdviceArea(QScrollArea):
@@ -261,24 +209,11 @@ class StatsPanel(QWidget):
             self.advice_area.setVisible(False)
             self.advice.clear()
             return
-        parts = [f"<b>{html.escape(advice['title'])}</b>",
-                 html.escape(advice["body"])]
-        diagnostics = getattr(info, "diagnostics", None) or {}
-        notes = []
-        levene = diagnostics.get("levene")
-        if isinstance(levene, float) and not math.isnan(levene):
-            notes.append(tr("Levene : p = {p:.3g}").format(p=levene))
-        smallest = diagnostics.get("smallest", 0)
-        if smallest:
-            notes.append(tr("plus petit groupe : n = {n}").format(n=smallest))
-            if smallest < 10:
-                notes.append(tr("peu de puissance : ne pas détecter d'écart "
-                                "à la normalité ne la prouve pas"))
+        note = results.diagnostics(info)
         last = f"<i>{html.escape(advice['footer'])}</i>"
-        if notes:
-            last = html.escape(tr("Diagnostics, à titre indicatif : ")
-                               + " ; ".join(notes) + ".") + " " + last
-        parts.append(last)
+        parts = [f"<b>{html.escape(advice['title'])}</b>",
+                 html.escape(advice["body"]),
+                 f"{html.escape(note)} {last}" if note else last]
         self.advice.setText("<br>".join(parts))
         self.advice.setVisible(True)
         self.advice_area.setVisible(True)
@@ -332,14 +267,7 @@ class StatsPanel(QWidget):
         self._desc_rows = list(info.descriptives)
         _fill(self.desc, self._desc_rows)
 
-        rows = []
-        for c in info.comparisons:
-            rows.append({
-                "Groupe A": c.a, "Groupe B": c.b, "Test": c.test,
-                "n A": c.n_a, "n B": c.n_b, "Statistique": c.stat,
-                "p brut": c.p, "p ajusté": c.p_adj, "Signif.": c.stars,
-                "Cohen d": c.effect,
-            })
+        rows = results.comparisons(info)
         self._test_rows = rows
         _fill(self.tests, rows, highlight="p ajusté")
         self._show_advice(info)
@@ -353,8 +281,7 @@ class StatsPanel(QWidget):
         self._outlier_rows = list(info.outliers)
         self.tabs.setTabVisible(self.tabs.indexOf(self.outliers),
                                 bool(info.outliers))
-        effects = (list(getattr(info, "contingency", []) or [])
-                   + list(getattr(info, "agreement", []) or []))
+        effects = results.effects(info)
         _fill(self.effects, effects)
         self._effect_rows = effects
         self.tabs.setTabVisible(self.tabs.indexOf(self.effects),
@@ -372,85 +299,12 @@ class StatsPanel(QWidget):
         self.tabs.setTabVisible(self.tabs.indexOf(self.roc),
                                 bool(self._roc_rows))
 
-        head = []
-        if info.anova:
-            # rows without a p-value (residuals, subjects) are not effects;
-            # filtering on the name missed the accented "Résidus" of the
-            # repeated-measures table
-            effects = [f"{tr(r['Source'])} p = {r['p']:.4g}"
-                       for r in info.anova
-                       if isinstance(r.get("p"), float)
-                       and not math.isnan(r["p"])]
-            head.append(f"{tr(info.anova_title or 'ANOVA')} : "
-                        + " ; ".join(effects))
-        if info.anova and info.anova_message:
-            # the sphericity correction lives here; it was computed and
-            # never shown
-            head.append(info.anova_message)
-        if info.omnibus and info.omnibus[0]:
-            name, stat, p = info.omnibus
-            # Fisher's exact test has a p-value and no statistic
-            if isinstance(stat, float) and math.isnan(stat):
-                head.append(f"{tr(name)}: p = {p:.4g}")
-            else:
-                head.append(f"{tr(name)}: stat = {stat:.4g}, p = {p:.4g}")
-        agreement = getattr(info, "bland_altman", None) or {}
-        if agreement.get("n", 0) >= 3:
-            head.append(tr("Biais {bias:.3g} ; limites d'agrément {low:.3g} "
-                           "à {high:.3g} (n = {n})").format(**{
-                               k: agreement[k] for k in ("bias", "low", "high",
-                                                         "n")}))
-        comparison = getattr(info, "fit_comparison", None)
-        if comparison is not None and comparison.ok:
-            head.append(plotting.comparison_line(comparison))
-        if self._roc_rows:
-            classes = list(getattr(info, "roc_classes", []) or [])
-            if len(self._roc_rows) == 1:
-                row = self._roc_rows[0]
-                head.append(tr("AUC = {auc:.3f} [{low:.3f} ; {high:.3f}]"
-                               ).format(auc=row["AUC"],
-                                        low=row["IC 95 % bas"],
-                                        high=row["IC 95 % haut"]))
-            else:
-                head.append(tr("{count} marqueurs").format(
-                    count=len(self._roc_rows)))
-            if len(classes) == 2:
-                head.append(tr("positif : {name}").format(name=classes[1]))
-        if self._area_rows:
-            per_subject = spec is not None and bool(spec.auc_subject)
-            head.append((tr("Aire sous la courbe : {count} sujet(s)")
-                         if per_subject else
-                         tr("Aire sous la courbe : {count} courbe(s)")
-                         ).format(count=len(self._area_rows)))
-        if self._assay_rows:
-            outside = sum(1 for row in self._assay_rows if row["Remarque"])
-            head.append(tr("Dosage : {count} échantillon(s), {outside} sans "
-                           "concentration").format(
-                               count=len(self._assay_rows), outside=outside))
-        if info.comparisons:
-            head.append(tr("{count} comparaison(s)").format(
-                count=len(info.comparisons)))
-        if info.groups:
-            head.append(tr("groupes : {names}").format(
-                names=", ".join(map(str, info.groups[:8]))))
+        head = results.headline(info, spec)
         self.header.setText("   |   ".join(head) if head
                             else tr("Aucune analyse à afficher"))
 
         if info.fits:
-            blocks = []
-            for label, res in info.fits.items():
-                # the model's name, not its internal key ("linear")
-                model = tr(fitting.model_label(res.model))
-                lines = [f"=== {label} - {model} ==="]
-                lines += res.summary_lines()
-                lines.append(tr("R2 ajusté = {r2:.4f}    RMSE = {rmse:.4g}"
-                                ).format(r2=res.r2_adj, rmse=res.rmse))
-                for k, v in res.extra.items():
-                    lines.append(f"{tr(k)} = {v:.4g}")
-                blocks.append("\n".join(lines))
-            if comparison is not None:
-                blocks.append(comparison_block(comparison))
-            self.fits.setPlainText("\n\n".join(blocks))
+            self.fits.setPlainText("\n\n".join(results.fit_blocks(info)))
         else:
             self.fits.setPlainText(tr("Aucun ajustement actif."))
 
@@ -481,7 +335,7 @@ class StatsPanel(QWidget):
         rows = self._current_rows()
         if rows:
             QApplication.clipboard().setText(
-                pd.DataFrame(display_rows(rows)).to_csv(sep="\t", index=False))
+                pd.DataFrame(results.display_rows(rows)).to_csv(sep="\t", index=False))
 
     def export_csv(self):
         rows = self._current_rows()
@@ -491,4 +345,4 @@ class StatsPanel(QWidget):
             self, tr("Exporter les statistiques"), "statistiques.csv",
             tr("CSV (*.csv)"))
         if path:
-            pd.DataFrame(display_rows(rows)).to_csv(path, index=False)
+            pd.DataFrame(results.display_rows(rows)).to_csv(path, index=False)

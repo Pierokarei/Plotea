@@ -118,7 +118,27 @@ def selftest_report(app: QApplication, window) -> list[str]:
                  + ", ".join(loaded))
     lines.append(f"import Prism : {_prism_selftest()}")
     lines.append(f"certificats : {_certificates_selftest()}")
+    lines.append(f"rapport PDF : {_report_selftest()}")
     return lines
+
+
+def _report_selftest() -> str:
+    """Lay a small analysis report out as a PDF: Qt's writer, its fonts and
+    its PNG reader all have to be in the build."""
+    try:
+        from .core import analysis_report, demo
+        from .core.plotspec import PlotSpec
+        from .core.project import Project
+        from .ui.pdf import pdf_bytes
+
+        project = Project()
+        ds = project.add_dataset(demo.reported())
+        project.add_plot(PlotSpec(dataset=ds.name, **ds.meta["plot"]))
+        content = pdf_bytes(analysis_report.build(project, project.plots))
+    except Exception as exc:
+        return f"PERDU ({type(exc).__name__}: {exc})"
+    drawn = content.startswith(b"%PDF-") and b"/Image" in content
+    return "ok" if drawn else "VIDE"
 
 
 def _certificates_selftest() -> str:

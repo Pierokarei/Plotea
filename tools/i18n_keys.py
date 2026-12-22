@@ -66,7 +66,7 @@ def literal_keys() -> dict[str, str]:
                             isinstance(arg.value, str):
                         found.setdefault(arg.value, f"{rel}:{arg.lineno}")
         # the row headers of the comparisons table are dictionary keys
-        if rel.endswith(os.path.join("ui", "stats_view.py")):
+        if rel.endswith(os.path.join("core", "results.py")):
             for node in ast.walk(tree):
                 if isinstance(node, ast.Dict):
                     for key in node.keys:

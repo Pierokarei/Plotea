@@ -58,6 +58,13 @@ tout texte d'interface sans traduction.
   correction, seuil des étoiles, modèle d'ajustement, versions des
   logiciels. Il décrit ce que Plotea a calculé, jamais ce qu'il n'a pas
   fait.
+- **Rapport d'analyse en un document** (**Fichier ▸ Rapport d'analyse**), en
+  PDF ou en page HTML autonome : figure, réglages, tous les résultats,
+  avertissements, Méthodes en français et en anglais, versions des logiciels,
+  et les données avec leur empreinte (SHA-256), pour vérifier plus tard qu'il
+  s'agit bien des mêmes. Pour un graphique ou tout le projet ; les données
+  peuvent rester en dehors, l'empreinte y reste. Le nom du fichier d'origine y
+  figure, jamais son dossier.
 - **Test recommandé d'après le plan expérimental déclaré** (Welch pour des
   groupes indépendants, t apparié pour les mêmes sujets), jamais d'après un
   test de normalité, avec son explication ; le test reste modifiable.
@@ -80,9 +87,9 @@ tout texte d'interface sans traduction.
 - **Interface en français ou en anglais**, jusqu'aux dialogues standards de
   Qt : en français, le message de fermeture propose « Enregistrer / Quitter
   sans enregistrer / Annuler », pas « Save / Discard / Cancel ».
-- **Un seul test statistique par figure** : les hypothèses sont vérifiées une
-  fois sur tous les groupes, plutôt qu'au cas par cas, ce qui évite de mélanger
-  Student et Mann-Whitney dans la même légende.
+- **Un seul test statistique par figure** : le même pour toutes les paires,
+  plutôt que choisi au cas par cas, ce qui évite de mélanger Student et
+  Mann-Whitney dans la même légende.
 - **Annuler / rétablir** sur les données comme sur la mise en forme, avec
   regroupement des retouches rapides en une seule étape.
 - **Gros jeux de données** : au-delà de quelques milliers de points les
@@ -538,8 +545,8 @@ publié) et le test qui vérifie que Plotea la calcule correctement.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # série rapide, sans fenêtre : 736 tests, ~1 min 30
-pytest                      # 1046 tests, environ 8 minutes
+pytest -m "not gui"         # série rapide, sans fenêtre : 768 tests, ~1 min 30
+pytest                      # 1083 tests, environ 8 minutes
 pytest tests/test_anova.py  # une seule suite
 pytest -k paired            # un seul sujet (les tests appariés)
 ```
@@ -584,6 +591,7 @@ avant chaque commit, et la CI lance toujours la suite complète.
 | `test_modified_mark.py` | un projet est marqué modifié quand il a changé, et seulement alors |
 | `test_safe_saving.py` | enregistrement tout ou rien (processus tué en pleine écriture), versions précédentes et leur conservation |
 | `test_session.py` | icône, disposition mémorisée, dernier dossier |
+| `test_analysis_report.py` | rapport d'analyse : mêmes nombres que le panneau, données jointes conformes à leur empreinte, rien de ce qui doit rester dehors |
 | `test_report.py` | signalement d'un problème : rien qui nomme l'étude ou la personne, rien de perdu si le lien est trop long |
 | `test_updates.py` | nouvelles versions : accord demandé d'abord, une fois par jour, jamais de réseau dans les tests |
 | `test_docs.py` | page Prism → Plotea : chaque libellé cité existe, liens valides, lacunes annoncées toujours vraies |

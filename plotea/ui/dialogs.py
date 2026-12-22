@@ -563,6 +563,56 @@ class LogDialog(QDialog):
         self.refresh()
 
 
+class AnalysisReportDialog(QDialog):
+    """What goes into an analysis report, before choosing where it goes."""
+
+    def __init__(self, name: str, count: int, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(tr("Rapport d'analyse"))
+        self.setMinimumWidth(460)
+        intro = QLabel(tr(
+            "Un document avec la figure, les réglages, tous les résultats, "
+            "le paragraphe Méthodes en français et en anglais, les versions "
+            "des logiciels et l'empreinte des données : pour le cahier de "
+            "laboratoire, un coauteur ou un relecteur."))
+        intro.setWordWrap(True)
+
+        self.cmb_scope = QComboBox()
+        self.cmb_scope.addItem(tr("« {name} » seulement").format(name=name),
+                               "current")
+        if count > 1:
+            self.cmb_scope.addItem(tr(
+                "Tout le projet ({count} figures)").format(count=count),
+                "all")
+        self.chk_data = QCheckBox(tr("Inclure les données"))
+        self.chk_data.setChecked(True)
+        note = QLabel(tr(
+            "Sans elles, leur empreinte reste : elle permet de vérifier plus "
+            "tard qu'il s'agit bien des mêmes. À décocher si le rapport sort "
+            "du laboratoire et que les données sont confidentielles."))
+        note.setWordWrap(True)
+        note.setProperty("hint", True)
+        self.chk_open = QCheckBox(tr("Ouvrir le rapport ensuite"))
+        self.chk_open.setChecked(True)
+
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText(
+            tr("Annuler"))
+        self.btn_ok = QPushButton(tr("Enregistrer le rapport..."))
+        self.btn_ok.setDefault(True)
+        self.btn_ok.clicked.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        buttons.addButton(self.btn_ok, QDialogButtonBox.ButtonRole.AcceptRole)
+
+        form = QFormLayout()
+        form.addRow(tr("Contenu"), self.cmb_scope)
+        lay = QVBoxLayout(self)
+        lay.setSpacing(10)
+        for widget in (intro, form, self.chk_data, note, self.chk_open,
+                       buttons):
+            (lay.addLayout if widget is form else lay.addWidget)(widget)
+
+
 class ReportDialog(QDialog):
     """A problem report, read and corrected before it goes anywhere.
 
