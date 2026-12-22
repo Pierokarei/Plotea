@@ -51,6 +51,20 @@ def test_fixes_that_change_results_are_seen_in_either_language():
     assert updates.newest(plain, "1.0.0").url == updates.DOWNLOADS_URL
 
 
+@pytest.mark.parametrize("newest_first", [True, False])
+def test_a_skipped_version_that_changes_results_is_still_said(newest_first):
+    """From 1.1.0 to 1.2.1: the fixes of 1.2.0 come along, whatever the
+    order of the list; from 1.2.0 itself, nothing is left to say."""
+    listed = [{"tag_name": "v1.2.1", "body": "### Autres corrections"},
+              *RELEASES]
+    if not newest_first:
+        listed.reverse()
+    found = updates.newest(listed, "1.1.0")
+    assert (found.version, found.changes_results) == ("1.2.1", True)
+    found = updates.newest(listed, "1.2.0")
+    assert (found.version, found.changes_results) == ("1.2.1", False)
+
+
 def test_strange_answers_are_not_trusted():
     assert updates.newest([None, "v9.9.9", {"tag_name": None}], "1.0.0") \
         is None

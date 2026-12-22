@@ -46,22 +46,29 @@ def version_key(text: str) -> tuple | None:
 def newest(releases: list, current: str = __version__) -> Release | None:
     """The most recent published release above `current`, if any.
 
+    It changes results if it, or any version skipped on the way to it, does:
+    going from 1.2.0 to 1.3.1 brings what 1.3.0 corrected.
+
     `releases` is what GitHub returns; entries that are drafts, or whose
     tag is not a version, are ignored rather than trusted.
     """
     mine = version_key(current)
-    best, best_key = None, mine
+    best, best_key, changes = None, mine, False
     for entry in releases:
         if not isinstance(entry, dict) or entry.get("draft"):
             continue
         key = version_key(str(entry.get("tag_name", "")))
-        if key is None or (best_key is not None and key <= best_key):
+        if key is None or (mine is not None and key <= mine):
             continue
         body = str(entry.get("body") or "")
+        changes = changes or any(h in body for h in RESULT_FIXES)
+        if best_key is not None and key <= best_key:
+            continue
         best, best_key = Release(
             version=".".join(map(str, key)),
-            url=str(entry.get("html_url") or DOWNLOADS_URL),
-            changes_results=any(h in body for h in RESULT_FIXES)), key
+            url=str(entry.get("html_url") or DOWNLOADS_URL)), key
+    if best is not None:
+        best.changes_results = changes
     return best
 
 
