@@ -626,7 +626,7 @@ publié) et le test qui vérifie que Plotea la calcule correctement.
 ```bash
 pip install -e ".[dev]"
 pytest -m "not gui"         # série rapide, sans fenêtre : 1339 tests, ~2 min
-pytest                      # 1671 tests, environ 8 minutes
+pytest                      # 1700 tests, environ 8 minutes
 pytest tests/test_anova.py  # une seule suite
 pytest -k paired            # un seul sujet (les tests appariés)
 ```
@@ -670,6 +670,7 @@ avant chaque commit, et la CI lance toujours la suite complète.
 | `test_survival.py` | Kaplan-Meier et log-rank, vérifiés sur un essai publié |
 | `test_transforms.py` | les neuf transformations et leur dialogue |
 | `test_history.py` | annuler / rétablir |
+| `test_undo.py` | chaque réglage des panneaux s'annule et se rétablit, seul ; un clic ne change rien d'autre, et une palette colore les séries |
 | `test_panels.py` | figures composites, lettrage, persistance |
 | `test_data_table.py` | tableur : saisie, presse-papiers, menus contextuels |
 | `test_dialogs.py` | dialogues d'import, d'export et de transformation |

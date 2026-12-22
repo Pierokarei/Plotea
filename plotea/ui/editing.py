@@ -30,6 +30,7 @@ class EditHistory(QObject):
         self.history = History()
         self._burst_base: Snapshot | None = None
         self._burst_label = ""
+        self._burst_deep = False
         self.restoring = False
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
@@ -49,23 +50,41 @@ class EditHistory(QObject):
             current_dataset=max(window.data_panel.list.currentRow(), 0))
 
     def begin(self, label: str, deep: bool = False):
-        """Start (or extend) a burst of edits recorded as one undo step."""
+        """Start (or extend) a burst of edits recorded as one undo step.
+
+        To be called before the change: the state at this moment is what
+        undoing goes back to.
+        """
         if self.restoring:
             return
         self.window.project.dirty = True
+        if deep and not self._burst_deep:
+            # the tables of a look being changed are not copied: a cell
+            # edited right after it needs a step of its own
+            self.commit_burst()
         if self._burst_base is None:
             self._burst_base = self.capture(deep)
             self._burst_label = label
+            self._burst_deep = deep
+            self.update_actions()
         self._timer.start()
 
     def commit_burst(self):
         if self._burst_base is None:
             return
-        before, self._burst_base = self._burst_base, None
-        deep = any(a is not b.df for (_, a, _), b
-                   in zip(before.datasets, self.window.project.datasets))
-        self.history.push(self._burst_label, before, self.capture(deep))
+        before, deep = self._burst_base, self._burst_deep
+        self._drop_burst()
+        after = self.capture(deep)
+        # leaving a box without typing in it is not a step to undo
+        if deep or (before.plots, before.panels) != (after.plots,
+                                                     after.panels):
+            self.history.push(self._burst_label, before, after)
         self.update_actions()
+
+    def _drop_burst(self):
+        self._timer.stop()
+        self._burst_base = None
+        self._burst_deep = False
 
     def record(self, label: str, before: Snapshot, deep: bool = False):
         """Record a single, immediate action."""
@@ -74,7 +93,9 @@ class EditHistory(QObject):
         # what can be undone has changed the project: marked here, where
         # every action passes, rather than in each of them
         self.window.project.dirty = True
-        self.commit_burst()
+        # what the action itself set off is part of it; what came before
+        # has its own step since the action's first copy was taken
+        self._drop_burst()
         self.history.push(label, before, self.capture(deep))
         self.update_actions()
 
@@ -82,8 +103,7 @@ class EditHistory(QObject):
     def restore(self, snapshot: Snapshot):
         window = self.window
         self.restoring = True
-        self._timer.stop()
-        self._burst_base = None
+        self._drop_burst()
         try:
             window.project.plots = [PlotSpec.from_dict(d)
                                     for d in snapshot.plots]
@@ -116,6 +136,7 @@ class EditHistory(QObject):
             tr("Annulé : {action}").format(action=tr(label)), 3000)
 
     def redo(self):
+        self.commit_burst()
         snapshot = self.history.redo()
         if snapshot is None:
             return
@@ -126,20 +147,24 @@ class EditHistory(QObject):
 
     def clear(self):
         self.history.clear()
-        self._burst_base = None
+        self._drop_burst()
 
     # ------------------------------------------------------------------
     def update_actions(self):
         """Keep the two menu entries saying what they would actually do."""
         window = self.window
-        window.a_undo.setEnabled(self.history.can_undo())
+        # a change can be undone at once, without waiting for its burst to
+        # be over
+        pending = self._burst_base is not None
+        undo_label = (self._burst_label if pending
+                      else self.history.undo_label())
+        window.a_undo.setEnabled(pending or self.history.can_undo())
         window.a_redo.setEnabled(self.history.can_redo())
         # the step names are stored in French and translated on display, so
         # the history itself does not depend on the interface language
         window.a_undo.setText(
-            tr("Annuler {action}").format(
-                action=tr(self.history.undo_label())).strip()
-            if self.history.can_undo() else tr("Annuler"))
+            tr("Annuler {action}").format(action=tr(undo_label)).strip()
+            if pending or self.history.can_undo() else tr("Annuler"))
         window.a_redo.setText(
             tr("Rétablir {action}").format(
                 action=tr(self.history.redo_label())).strip()

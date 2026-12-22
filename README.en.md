@@ -602,7 +602,7 @@ dataset) and the test that checks Plotea computes it correctly.
 ```bash
 pip install -e ".[dev]"
 pytest -m "not gui"         # quick run, no window: 1339 tests, ~2 min
-pytest                      # 1671 tests, about 8 minutes
+pytest                      # 1700 tests, about 8 minutes
 pytest tests/test_anova.py  # a single suite
 pytest -k paired            # a single topic (paired tests)
 ```
@@ -646,6 +646,7 @@ commit, and the CI always runs the whole suite.
 | `test_survival.py` | Kaplan-Meier and log-rank, checked against a published trial |
 | `test_transforms.py` | the nine transforms and their dialog |
 | `test_history.py` | undo / redo |
+| `test_undo.py` | each setting of the panels can be undone and redone, on its own; a click changes nothing else, and a palette colours the series |
 | `test_panels.py` | composite figures, lettering, persistence |
 | `test_data_table.py` | spreadsheet: typing, clipboard, context menus |
 | `test_dialogs.py` | import, export and transform dialogs |

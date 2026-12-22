@@ -26,6 +26,7 @@ from .widgets import CollapsibleSection, hint, row
 class PanelEditor(QWidget):
     """Compose a figure from existing plots, in a chosen grid."""
 
+    aboutToChange = pyqtSignal()         # before a change: undo starts here
     changed = pyqtSignal()
     renamed = pyqtSignal()
 
@@ -173,6 +174,7 @@ class PanelEditor(QWidget):
     def _push(self, *_):
         if self._loading or self.panel is None:
             return
+        self.aboutToChange.emit()
         p = self.panel
         p.plots = [self.lst_plots.item(i).text()
                    for i in range(self.lst_plots.count())]
@@ -199,6 +201,7 @@ class PanelEditor(QWidget):
     def _on_rename(self, text: str):
         if self._loading or self.panel is None:
             return
+        self.aboutToChange.emit()
         self.panel.name = text.strip() or self.panel.name
         self.renamed.emit()
 

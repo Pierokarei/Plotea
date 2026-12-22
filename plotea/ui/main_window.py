@@ -220,7 +220,8 @@ class MainWindow(QMainWindow):
                            self.dock_data)
 
         self.inspector = Inspector()
-        self.inspector.changed.connect(
+        # like the tables: the copy for undo is taken before the change
+        self.inspector.aboutToChange.connect(
             lambda: self._begin_edit("Mise en forme"))
         self.inspector.changed.connect(self.schedule_render)
         self.inspector.datasetSwitched.connect(self._on_inspector_dataset)
@@ -229,7 +230,7 @@ class MainWindow(QMainWindow):
         self.inspector.aucTableRequested.connect(self.compare_aucs)
         self.inspector.designAsked.connect(self.choose_analysis)
         self.panel_editor = PanelEditor()
-        self.panel_editor.changed.connect(
+        self.panel_editor.aboutToChange.connect(
             lambda: self._begin_edit("Figure composite"))
         self.panel_editor.changed.connect(self.schedule_render)
         self.panel_editor.renamed.connect(self._on_panel_renamed)
@@ -919,6 +920,7 @@ class MainWindow(QMainWindow):
         ds = self.project.get_dataset(spec.dataset) if spec else None
         if ds is None or spec.summary_err:
             return
+        self._begin_edit("Mise en forme")
         with spec.upright():
             found = self._map_summary(spec, ds)
         if found:
@@ -1144,6 +1146,7 @@ class MainWindow(QMainWindow):
         ds = self.project.get_dataset(name)
         if ds is None:
             return
+        self._begin_edit("Mise en forme")
         self._show_table(spec, ds)
         idx = self.project.datasets.index(ds)
         self.data_panel.list.setCurrentRow(idx)
@@ -1415,6 +1418,8 @@ class MainWindow(QMainWindow):
         spec = self.current_spec()
         if spec is None or name not in THEMES or spec.theme == name:
             return
+        self._begin_edit("Mise en forme")
+        self.inspector.forget_default_colors()
         spec.theme = name
         self._sync_inspector()
         self.schedule_render()
@@ -1518,6 +1523,8 @@ class MainWindow(QMainWindow):
         return self.edits.history
 
     def _capture(self, deep: bool = False) -> Snapshot:
+        """The state before an action, for `_record` once it is done."""
+        self.edits.commit_burst()
         return self.edits.capture(deep)
 
     def _begin_edit(self, label: str, deep: bool = False):

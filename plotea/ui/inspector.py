@@ -1,6 +1,8 @@
 """The right-hand inspector: every PlotSpec option, grouped and bound."""
 from __future__ import annotations
 
+from functools import partial
+
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QDoubleValidator
 from PyQt6.QtWidgets import (
@@ -22,7 +24,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from ..core import enums, fitting
+from ..core import enums, fitting, plotting
 from ..core.plotspec import PLOT_TYPES, PlotSpec
 from ..core.plotting import BREAKABLE
 from ..core.stats import PAIRED_TESTS
@@ -81,6 +83,7 @@ def _int_spin(minimum, maximum, width=78) -> QSpinBox:
 class Inspector(QWidget):
     """Two-way bound editor for a PlotSpec."""
 
+    aboutToChange = pyqtSignal()         # before a change: undo starts here
     changed = pyqtSignal()
     datasetSwitched = pyqtSignal(str)
     plotTypeChanged = pyqtSignal(str)
@@ -178,18 +181,38 @@ class Inspector(QWidget):
         """UI -> spec, then ask for a re-render."""
         if self._loading or self.spec is None:
             return
+        self.aboutToChange.emit()
+        self.forget_default_colors()
         flat = self.spec.lies_flat
         for widget, attr, getter in self._bindings:
-            setattr(self.spec, attr, getter())
+            value = getter()
+            if isinstance(widget, QDoubleSpinBox) and value == round(
+                    getattr(self.spec, attr) or 0, widget.decimals()):
+                continue            # finer than the box shows: not touched
+            setattr(self.spec, attr, value)
         if self.spec.lies_flat != flat:       # titles and limits follow
             self.spec.turn_axes()
             self._loading = True
             self._show_bound()
             self._loading = False
-        self.spec.custom_colors = {
-            name: btn.color() for name, btn in self._color_buttons.items()}
         self._sync_enabled()
         self.changed.emit()
+
+    def _on_color(self, name: str, color: str):
+        """One series given its own colour; the others keep following the
+        palette."""
+        self.aboutToChange.emit()
+        self.spec.custom_colors = {**self.spec.custom_colors, name: color}
+        self.changed.emit()
+
+    def forget_default_colors(self):
+        """Drop the colours that are only those of the palette.
+
+        Any click used to store the colours on screen as if they had been
+        chosen, and the palette then had no effect. Projects saved since
+        still hold them.
+        """
+        plotting.forget_default_colors(self.spec, list(self._color_buttons))
 
     @staticmethod
     def missing(name: str) -> str:
@@ -331,6 +354,7 @@ class Inspector(QWidget):
     def _on_type_clicked(self):
         btn = self.sender()
         if btn and not self._loading:
+            self.aboutToChange.emit()
             with self.spec.upright():
                 self.spec.plot_type = btn.property("plot_type")
             self._apply_smart_defaults()
@@ -464,6 +488,7 @@ class Inspector(QWidget):
             self.lbl_theme.setText(tr(THEMES[name].description))
 
     def _reset_colors(self):
+        self.aboutToChange.emit()
         self.spec.custom_colors = {}
         self._color_buttons.clear()
         self.update_series([])
@@ -480,7 +505,7 @@ class Inspector(QWidget):
         for i, name in enumerate(names[:12]):
             btn = ColorButton(self.spec.custom_colors.get(
                 name, colors[i] if i < len(colors) else "#4C72B0"))
-            btn.colorChanged.connect(self._push)
+            btn.colorChanged.connect(partial(self._on_color, name))
             self._color_buttons[name] = btn
             holder = QWidget()
             hl = QHBoxLayout(holder)
@@ -590,6 +615,7 @@ class Inspector(QWidget):
         ann = self._current_annotation()
         if ann is None:
             return
+        self.aboutToChange.emit()
         ann.update(text=self.ann_text.text(), x=self.ann_x.value(),
                    y=self.ann_y.value(), size=self.ann_size.value(),
                    color=self.ann_color.color(),
@@ -601,6 +627,7 @@ class Inspector(QWidget):
         self.changed.emit()
 
     def _add_annotation(self):
+        self.aboutToChange.emit()
         self.spec.annotations.append(
             {"text": "Nouvelle annotation", "x": 0.5, "y": 0.95, "size": 8.0,
              "color": "#000000", "ha": "center", "bold": False,
@@ -611,6 +638,7 @@ class Inspector(QWidget):
     def _remove_annotation(self):
         i = self.lst_ann.currentRow()
         if 0 <= i < len(self.spec.annotations):
+            self.aboutToChange.emit()
             self.spec.annotations.pop(i)
             self._refresh_annotations(max(i - 1, 0))
             self.changed.emit()

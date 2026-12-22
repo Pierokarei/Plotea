@@ -2826,6 +2826,16 @@ def series_colors(spec: PlotSpec, labels: list[str]) -> list[str]:
     return _colors(spec, get_theme(spec.theme), labels)
 
 
+def forget_default_colors(spec: PlotSpec, labels: list[str]):
+    """Keep only the colours that differ from those of the palette."""
+    usual = color_cycle(spec.palette or get_theme(spec.theme).palette,
+                        len(labels))
+    spec.custom_colors = {
+        name: color for name, color in spec.custom_colors.items()
+        if name not in labels
+        or str(color).lower() != usual[labels.index(name)].lower()}
+
+
 def _finish_axes(ax, spec: PlotSpec, theme: Theme, info: RenderInfo):
     if spec.title:
         ax.set_title(spec.title)
