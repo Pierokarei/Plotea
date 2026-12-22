@@ -173,6 +173,7 @@ data*, 2004).
 | Sur des droites, le test F = l'analyse de covariance | calcul indépendant | `test_fit_compare.py::test_lines_agree_with_the_analysis_of_covariance`, `test_fit_compare.py::test_three_series_agree_too` |
 | Une EC50 différente est trouvée, une pente commune n'est pas signalée | comportement | `test_fit_compare.py::test_a_different_ec50_is_found_and_a_shared_slope_is_not_flagged` |
 | Sans différence réelle, environ 5 % de fausses alertes | simulation | `test_fit_compare.py::test_when_nothing_differs_it_cries_wolf_about_five_percent_of_the_time` |
+| « Bas » est le plateau inférieur et la pente est négative quand la courbe descend ; comparer « Bas » compare bien les planchers | calcul indépendant | `test_fit_names.py::test_each_error_goes_with_its_own_parameter`, `test_fit_names.py::test_the_plateau_asked_about_is_the_one_compared` |
 | Chaque réplicat compte, pas seulement les moyennes | comportement | `test_fit_compare.py::test_every_replicate_is_compared_not_the_means` |
 
 ## Dosage sur gamme étalon

@@ -526,8 +526,8 @@ dataset) and the test that checks Plotea computes it correctly.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # quick run, no window: 768 tests, ~1 min 30
-pytest                      # 1083 tests, about 8 minutes
+pytest -m "not gui"         # quick run, no window: 784 tests, ~1 min 30
+pytest                      # 1099 tests, about 8 minutes
 pytest tests/test_anova.py  # a single suite
 pytest -k paired            # a single topic (paired tests)
 ```
@@ -543,6 +543,7 @@ commit, and the CI always runs the whole suite.
 | `test_pzfx.py` | Prism import, checked on real Prism files |
 | `test_contingency.py` | Fisher, chi-square, odds ratio and relative risk, checked against published results |
 | `test_layout.py` | group names that never overlap, the journal's font and editable text in exported files |
+| `test_fit_names.py` | fitted parameters: “Bottom” is the lower plateau even when the curve falls, and it is the one compared |
 | `test_fit_compare.py` | curve comparison, checked against the analysis of covariance and on its false-alarm rate |
 | `test_methods.py` | Methods paragraph: the test named is the one that ran, both languages match |
 | `test_paired.py` | before-after: one line per subject, paired t recommended, Wilcoxon on request |

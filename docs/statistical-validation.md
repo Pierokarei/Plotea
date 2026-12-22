@@ -171,6 +171,7 @@ Christopoulos, *Fitting models to biological data*, 2004).
 | On straight lines, the F test = analysis of covariance | independent computation | `test_fit_compare.py::test_lines_agree_with_the_analysis_of_covariance`, `test_fit_compare.py::test_three_series_agree_too` |
 | A different EC50 is found, a shared slope is not flagged | behaviour | `test_fit_compare.py::test_a_different_ec50_is_found_and_a_shared_slope_is_not_flagged` |
 | With no real difference, about 5 % false alarms | simulation | `test_fit_compare.py::test_when_nothing_differs_it_cries_wolf_about_five_percent_of_the_time` |
+| “Bottom” is the lower plateau and the slope is negative when the curve falls; comparing “Bottom” does compare the bottoms | independent computation | `test_fit_names.py::test_each_error_goes_with_its_own_parameter`, `test_fit_names.py::test_the_plateau_asked_about_is_the_one_compared` |
 | Every replicate counts, not just the means | behaviour | `test_fit_compare.py::test_every_replicate_is_compared_not_the_means` |
 
 ## Standard curve assays

@@ -78,6 +78,19 @@ def _sigmoid(x, top, x0, k):
     return top / (1.0 + np.exp(-np.clip(k * (x - x0), -700, 700)))
 
 
+def _swap_plateaus(popt) -> tuple[list, list]:
+    """A 4PL has two writings: exchange the plateaus and turn the slope over,
+    the curve is the same to the last digit. "Bas" must be the lower one."""
+    if popt[0] <= popt[1]:
+        return [0, 1, 2, 3], [1, 1, 1, 1]
+    return [1, 0, 2, 3], [1, 1, 1, -1]
+
+
+def _positive_width(popt) -> tuple[list, list]:
+    """A Gaussian is the same with -sigma: a width is positive."""
+    return [0, 1, 2, 3], [1, 1, -1 if popt[2] < 0 else 1, 1]
+
+
 @dataclass
 class Model:
     key: str
@@ -87,6 +100,21 @@ class Model:
     guess: object
     equation: str
     bounds: tuple = field(default=(-np.inf, np.inf))
+    # some curves have two sets of parameters: from the one the optimiser
+    # happened to reach, the order and the signs of the one the names mean
+    writing: object = None
+
+    def named(self, popt, pcov=None):
+        """The parameters, and their covariance, as their names mean them."""
+        popt = np.asarray(popt, dtype=float)
+        if self.writing is None:
+            return popt, pcov
+        order, signs = self.writing(popt)
+        signs = np.array(signs, dtype=float)
+        if pcov is not None:
+            pcov = np.asarray(pcov)[np.ix_(order, order)]
+            pcov = pcov * np.outer(signs, signs)
+        return popt[order] * signs, pcov
 
 
 def _g_lin(x, y):
@@ -136,21 +164,22 @@ MODELS: dict[str, Model] = {
         lambda x, y: [float(np.min(y)), float(np.max(y)),
                       float(np.median(x[x > 0]) if np.any(x > 0) else 1.0), 1.0],
         "y = {Bas:.4g} + ({Haut:.4g} - {Bas:.4g}) / (1 + (EC50/x)^{Hill:.3g}),"
-        " EC50 = {EC50:.4g}"),
+        " EC50 = {EC50:.4g}", writing=_swap_plateaus),
     "hill4_log": Model(
         "hill4_log", "Dose-réponse 4PL (X = log concentration)",
         _hill4_log, ["Bas", "Haut", "logEC50", "Hill"],
         lambda x, y: [float(np.min(y)), float(np.max(y)),
                       float(np.median(x)), 1.0],
         "y = {Bas:.4g} + ({Haut:.4g} - {Bas:.4g}) /"
-        " (1 + 10^(({logEC50:.4g} - x) x {Hill:.3g}))"),
+        " (1 + 10^(({logEC50:.4g} - x) x {Hill:.3g}))",
+        writing=_swap_plateaus),
     "gaussian": Model(
         "gaussian", "Gaussienne", _gauss, ["Amplitude", "Mu", "Sigma",
                                              "Offset"],
         lambda x, y: [float(np.ptp(y) or 1.0), float(x[np.argmax(y)]),
                       float(np.std(x) or 1.0), float(np.min(y))],
         "y = {Amplitude:.4g} exp(-0.5((x-{Mu:.4g})/{Sigma:.4g})^2)"
-        " + {Offset:.4g}"),
+        " + {Offset:.4g}", writing=_positive_width),
     "sigmoid": Model(
         "sigmoid", "Sigmoïde logistique", _sigmoid, ["Top", "x0", "k"],
         lambda x, y: [float(np.max(y)), float(np.median(x)), 1.0],
@@ -252,6 +281,7 @@ def fit(x, y, model_name: str, n_points: int = 200,
         p0 = model.guess(x, y)
         popt, pcov = curve_fit(model.func, x, y, p0=p0, maxfev=20000,
                                bounds=model.bounds)
+        popt, pcov = model.named(popt, pcov)
     except Exception as exc:
         return FitResult(model_name, {}, {}, float("nan"), float("nan"),
                          float("nan"), int(x.size), "", np.array([]),
@@ -474,8 +504,9 @@ def _free_fit(model: Model, x, y):
     p0 = model.guess(x[np.argsort(x)], y[np.argsort(x)])
     popt, _ = curve_fit(model.func, x, y, p0=p0, maxfev=20000,
                         bounds=model.bounds)
+    popt, _ = model.named(popt)
     resid = y - model.func(x, *popt)
-    return np.asarray(popt, dtype=float), float(np.sum(resid ** 2))
+    return popt, float(np.sum(resid ** 2))
 
 
 def compare_fits(series: dict, model_name: str, shared: str
@@ -543,6 +574,18 @@ def compare_fits(series: dict, model_name: str, shared: str
             data[label][1] - model.func(data[label][0], *params)
             for label, params in zip(labels, unpack(theta))])
 
+    # The shared value must be the same thing in every series. Free to swap
+    # its plateaus, a falling curve would "share" the slope of a rising one,
+    # and the lower plateau of one series the upper one of another.
+    plateaus = model.writing is _swap_plateaus
+
+    def written_as_named(theta):
+        if not plateaus:
+            return residuals(theta)
+        crossed = [max(p[0] - p[1], 0.0) for p in unpack(theta)]
+        return np.append(residuals(theta),
+                         100.0 * np.sqrt(n_total) * np.array(crossed))
+
     # start from the free fits: the others where each series left them, the
     # common value at their mean - and again at each series' own value. The
     # constrained error can have several hollows (one per series, when the
@@ -563,7 +606,7 @@ def compare_fits(series: dict, model_name: str, shared: str
                                          starts[:, own_idx].ravel()]),
                          lower, upper)
         try:
-            attempt = least_squares(residuals, theta0, bounds=(lower, upper),
+            attempt = least_squares(written_as_named, theta0, bounds=(lower, upper),
                                     max_nfev=20000, x_scale="jac")
         except Exception as exc:
             failure = exc
@@ -574,7 +617,7 @@ def compare_fits(series: dict, model_name: str, shared: str
         result.message = tr("Convergence impossible ({error})."
                             ).format(error=failure)
         return result
-    ss_shared = float(np.sum(solution.fun ** 2))
+    ss_shared = float(np.sum(residuals(solution.x) ** 2))
     df_shared = n_total - (len(common_idx) + m * len(own_idx))
     df_num = df_shared - df_free
     if df_free <= 0 or df_num <= 0:
