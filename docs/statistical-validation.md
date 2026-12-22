@@ -132,6 +132,24 @@ Greenhouse-Geisser correction (*Psychometrika* 1959).
 | Repeated measures: same F as a dummy-coded regression | independent computation | `test_advanced_stats.py::test_rm_anova_matches_a_least_squares_fit` |
 | Sphericity: ε = 1 under compound symmetry, and within its bounds | identity | `test_advanced_stats.py::test_sphericity_holds_under_compound_symmetry`, `test_advanced_stats.py::test_sphericity_stays_inside_its_bounds` |
 
+## Mixed model (incomplete repeated measures)
+
+Conditions as fixed effects, the subject as a random one (with its
+interactions with each factor when both are repeated); variances estimated
+by restricted maximum likelihood, tests and standard errors by Kenward and
+Roger (*Biometrics* 1997). A negative variance is left as it is and pointed
+out: that is what keeps the result equal to the ANOVA.
+
+| What is checked | How | Test |
+|---|---|---|
+| Incomplete table: F = 5.9893 and 7.0219 df, as R's pbkrtest package | published data | `test_mixed.py::test_kenward_roger_is_the_one_of_pbkrtest` |
+| Variances, effects and standard errors of nlme (R) on the petrol data | published data | `test_mixed.py::test_reml_is_the_one_of_nlme` |
+| Nothing missing: the mixed model = repeated-measures ANOVA, epsilon included | identity | `test_mixed.py::test_complete_it_is_the_repeated_measures_anova` |
+| Two factors, one or both repeated = textbook formulas | independent computation | `test_mixed.py::test_one_factor_repeated_is_the_split_plot_anova`, `test_mixed.py::test_both_factors_repeated_each_has_its_own_error` |
+| Incomplete table: likelihood maximised apart | independent computation | `test_mixed.py::test_no_other_variances_are_more_likely` |
+| One measurement in five lost: about 5 % false alarms | simulation | `test_mixed.py::test_false_alarms_stay_at_five_percent` |
+| Keeping the incomplete subjects avoids a bias that dropping them makes | simulation | `test_mixed.py::test_keeping_the_incomplete_subjects_avoids_a_bias` |
+
 ## Outliers
 
 Iterative Grubbs test (α = 0.05); flagged values are never removed.
@@ -338,6 +356,12 @@ in one step; the version it replaces is kept.
   not decide it for you.
 - A 5PL needs points along the whole curve: slope and asymmetry compensate
   each other, and Plotea says when the data do not determine the asymmetry.
+- The mixed model assumes that measurements are missing at random: a value
+  absent because it was too high for the instrument, or because the animal
+  was too ill, distorts the result, here as in Prism. It also assumes that
+  the conditions are equally correlated with one another; the
+  Greenhouse-Geisser p-value, computed with the missing measurements, is
+  given for the overall effect, but the pairs do not take it into account.
 - The tests do not replace checking an experimental design: Plotea computes
   what it is asked on the data it is given.
 

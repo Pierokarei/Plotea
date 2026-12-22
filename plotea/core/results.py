@@ -30,7 +30,8 @@ def display_rows(rows: list[dict]) -> list[dict]:
 
 #: Columns of p-values, which are never zero: a 0 is one too small to be
 #: computed, and the studentized range loses its digits first, near 1e-10.
-P_VALUES = ("p", "p brut", "p ajusté", "p (AUC = 0,5)")
+P_VALUES = ("p", "p brut", "p ajusté", "p (AUC = 0,5)",
+            "p (Greenhouse-Geisser)")
 
 
 def cell(value, key: str = "") -> str:
@@ -49,8 +50,12 @@ def cell(value, key: str = "") -> str:
 # Tables
 # --------------------------------------------------------------------------
 def comparisons(info) -> list[dict]:
+    # a difference and degrees of freedom of its own: after a mixed model
+    modelled = any(c.df is not None for c in info.comparisons)
     return [{"Groupe A": c.a, "Groupe B": c.b, "Test": c.test,
-             "n A": c.n_a, "n B": c.n_b, "Statistique": c.stat,
+             "n A": c.n_a, "n B": c.n_b,
+             **({"Différence": c.difference} if modelled else {}),
+             "Statistique": c.stat, **({"ddl": c.df} if modelled else {}),
              "p brut": c.p, "p ajusté": c.p_adj, "Signif.": c.stars,
              "Cohen d": c.effect} for c in info.comparisons]
 
@@ -65,6 +70,7 @@ def tables(info) -> list[tuple[str, list[dict], str]]:
     every = [("Descriptives", info.descriptives, ""),
              ("Comparaisons", comparisons(info), "p ajusté"),
              (info.anova_title or "ANOVA", info.anova, "p"),
+             ("Moyennes du modèle", info.estimates, ""),
              ("Effets", effects(info), ""),
              ("Dosage", info.interpolations, ""),
              ("Aires", info.aucs, ""),

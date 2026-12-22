@@ -65,6 +65,7 @@ and **“Export CSV”** take out the table on screen.
 | Kruskal-Wallis + Dunn | “Kruskal-Wallis + Dunn” |
 | Comparison with a control (Dunnett) | “Dunnett (vs control)”, then **“Control”** |
 | Repeated-measures ANOVA | “Repeated-measures ANOVA” (Greenhouse-Geisser correction) |
+| Mixed-effects model (repeated measures, missing values) | “Mixed model (missing measurements)”, with the **“Pairing”** column; with two factors, on bars with a **“Subgroup”**, the **“Same subjects across”** list says which factor is repeated; REML and Kenward-Roger, as Prism 11 |
 | Friedman + Dunn | “Friedman + Dunn”, with the **“Pairing”** column or in wide format; exact P value for small samples |
 | Two-way ANOVA | bars with **“Group by”** and **“Subgroup”**; **“Two-way ANOVA”** tab |
 | Multiple comparisons correction | **“Correction”**: Bonferroni, Šidák, Holm, Holm-Šidák, Benjamini-Hochberg (FDR) |
@@ -121,7 +122,7 @@ So that you do not find out halfway through an analysis:
   imported but not plotted yet (mean / SD, SEM or CV, with or without N,
   are);
 - no **Brown-Forsythe** test;
-- no **mixed model** for incomplete repeated measures;
+- **mixed model**: one or two factors, not three;
 - no **ROUT** method for outliers (Grubbs only);
 - no **Cox regression**;
 - **multiple tests**: unpaired t tests only, neither paired nor

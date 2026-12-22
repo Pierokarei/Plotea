@@ -70,6 +70,7 @@ affiché.
 | Kruskal-Wallis + Dunn | « Kruskal-Wallis + Dunn » |
 | Comparaison à un témoin (Dunnett) | « Dunnett (vs contrôle) », puis **« Contrôle »** |
 | ANOVA à mesures répétées | « ANOVA à mesures répétées » (correction de Greenhouse-Geisser) |
+| Modèle mixte (mesures répétées, valeurs manquantes) | « Modèle mixte (mesures manquantes) », avec la colonne **« Appariement »** ; à deux facteurs, sur des barres avec **« Sous-groupe »**, la liste **« Mêmes sujets dans »** dit quel facteur est répété ; REML et Kenward-Roger, comme Prism 11 |
 | Friedman + Dunn | « Friedman + Dunn », avec la colonne **« Appariement »** ou en format large ; p exact pour les petits effectifs |
 | ANOVA à deux facteurs | barres avec **« Grouper par »** et **« Sous-groupe »** ; onglet **« ANOVA 2 facteurs »** |
 | Correction des comparaisons multiples | **« Correction »** : Bonferroni, Šidák, Holm, Holm-Šidák, Benjamini-Hochberg (FDR) |
@@ -129,7 +130,7 @@ Pour ne pas le découvrir au milieu d'une analyse :
   basse** sont importés, mais pas encore tracés (moyenne / SD, SEM ou CV,
   avec ou sans N, le sont) ;
 - pas de test de **Brown-Forsythe** ;
-- pas de **modèle mixte** pour des mesures répétées incomplètes ;
+- **modèle mixte** : un ou deux facteurs, pas trois ;
 - pas de méthode **ROUT** pour les valeurs aberrantes (Grubbs seulement) ;
 - pas de **régression de Cox** ;
 - **tests multiples** : tests t non appariés seulement, ni appariés ni de

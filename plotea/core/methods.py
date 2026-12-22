@@ -90,6 +90,23 @@ PHRASES = {
                "(subjects: {subject}); the Greenhouse-Geisser-corrected P "
                "value is reported alongside. Pairs of conditions were "
                "compared with "),
+        "mixed": ("A linear mixed-effects model, fitted by restricted maximum "
+                  "likelihood (REML), tested {effects}, with {random}. It "
+                  "used every available measurement ({observations} from "
+                  "{subjects} subjects, {incomplete} of whom had missing "
+                  "values), assuming that they are missing at random. "
+                  "Standard errors and denominator degrees of freedom follow "
+                  "the Kenward-Roger method{corrected}. {pairs} were compared "
+                  "with "),
+        "mixed_one": "the effect of {factor}",
+        "mixed_two": "the effects of {a}, {b} and their interaction",
+        "mixed_subject": "the subject ({subject}) as a random effect",
+        "mixed_subject_both": ("the subject ({subject}) and its interactions "
+                               "with both factors as random effects"),
+        "mixed_corrected": ("; P values corrected for non-sphericity "
+                            "(Greenhouse-Geisser) are reported alongside"),
+        "mixed_pairs": "Pairs of conditions",
+        "mixed_cells": "The levels of {b} within each {a}",
         "threshold": "Differences were considered significant at P < 0.05",
         "stars": (" (* P < 0.05, ** P < 0.01, *** P < 0.001, "
                   "**** P < 0.0001)"),
@@ -287,6 +304,24 @@ PHRASES = {
                "(sujets : {subject}) ; la valeur de p corrigée de "
                "Greenhouse-Geisser est rapportée en regard. Les paires de "
                "conditions ont été comparées par "),
+        "mixed": ("Un modèle linéaire à effets mixtes, ajusté par maximum de "
+                  "vraisemblance restreint (REML), a testé {effects}, avec "
+                  "{random}. Il utilise toutes les mesures disponibles "
+                  "({observations} mesures de {subjects} sujets, dont "
+                  "{incomplete} avec des mesures manquantes), en supposant "
+                  "qu'elles manquent au hasard. Les erreurs types et les "
+                  "degrés de liberté du dénominateur suivent la méthode de "
+                  "Kenward et Roger{corrected}. {pairs} ont été comparés par "),
+        "mixed_one": "l'effet de {factor}",
+        "mixed_two": "les effets de {a}, de {b} et de leur interaction",
+        "mixed_subject": "le sujet ({subject}) comme effet aléatoire",
+        "mixed_subject_both": ("le sujet ({subject}) et ses interactions avec "
+                               "les deux facteurs comme effets aléatoires"),
+        "mixed_corrected": (" ; les valeurs de p corrigées de l'absence de "
+                            "sphéricité (Greenhouse-Geisser) sont rapportées "
+                            "en regard"),
+        "mixed_pairs": "Les couples de conditions",
+        "mixed_cells": "Les niveaux de {b} au sein de chaque {a}",
         "threshold": ("Les différences ont été considérées comme "
                       "significatives pour p < 0,05"),
         "stars": (" (* p < 0,05 ; ** p < 0,01 ; *** p < 0,001 ; "
@@ -441,6 +476,7 @@ TESTS = {
         "ANOVA de Welch": "A one-way Welch ANOVA",
         "Kruskal-Wallis": "The Kruskal-Wallis test",
         "Friedman": "The Friedman test",
+        "Modèle mixte": "contrasts estimated from the model",
     },
     "fr": {
         "t de Student": "des tests t de Student bilatéraux non appariés",
@@ -457,6 +493,7 @@ TESTS = {
         "ANOVA de Welch": "Une ANOVA de Welch à un facteur",
         "Kruskal-Wallis": "Le test de Kruskal-Wallis",
         "Friedman": "Le test de Friedman",
+        "Modèle mixte": "les contrastes estimés par le modèle",
     },
 }
 
@@ -592,7 +629,22 @@ def _categorical(spec, info, say, tests, language) -> list[str]:
     pairwise = comparisons[0].test if comparisons else ""
     pairwise_text = tests.get(pairwise, pairwise)
 
-    if info.anova and info.anova_title == "ANOVA à mesures répétées":
+    if info.mixed:
+        crossed = info.mixed["repeated"] != "one"
+        names = {"a": spec.group, "b": spec.subgroup}
+        out.append(say["mixed"].format(
+            effects=say["mixed_two"].format(**names) if crossed else
+            say["mixed_one"].format(factor=spec.group or "condition"),
+            random=say["mixed_subject_both" if info.mixed["repeated"] == "both"
+                       else "mixed_subject"].format(
+                           subject=spec.stats_pair_by or say["rows"]),
+            corrected=say["mixed_corrected"] if info.mixed["epsilon"] else "",
+            pairs=say["mixed_cells"].format(**names) if crossed
+            else say["mixed_pairs"],
+            **{key: info.mixed[key] for key in ("observations", "subjects",
+                                                "incomplete")})
+                   + tests["Modèle mixte"] + ".")
+    elif info.anova and info.anova_title == "ANOVA à mesures répétées":
         out.append(say["rm"].format(factor=spec.group or "condition",
                                     subject=spec.stats_pair_by or say["rows"])
                    + pairwise_text + ".")

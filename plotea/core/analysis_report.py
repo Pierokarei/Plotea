@@ -28,6 +28,7 @@ from .enums import (
     CORRECTION,
     DESIGN,
     FIT_WEIGHT,
+    REPEATED,
     STATS_MODE,
     STATS_TEST,
     SUMMARY_KIND,
@@ -187,7 +188,10 @@ def settings(spec: PlotSpec, info) -> list[tuple[str, str]]:
                   (tr("Test"), test), (tr("Comparaisons"), mode),
                   (tr("Correction"), tr(CORRECTION.label(
                       spec.stats_correction)) if applied else ""),
-                  (tr("Appariement"), spec.stats_pair_by)]
+                  (tr("Appariement"), spec.stats_pair_by),
+                  (tr("Mêmes sujets dans"), tr(REPEATED.label(
+                      spec.repeated_factor)) if info.mixed
+                   and spec.subgroup else "")]
     return pairs
 
 

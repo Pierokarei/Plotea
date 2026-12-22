@@ -19,14 +19,14 @@ except Exception:                                     # pragma: no cover
     HAVE_SCIPY = False
 
 from ..i18n import tr
-from . import ranks
+from . import mixed, ranks
 from .enums import CORRECTION, ERROR_TYPE, STATS_FORMAT, STATS_MODE, STATS_TEST
 
 TESTS = STATS_TEST.keys()
 CORRECTIONS = CORRECTION.keys()
 
 #: Tests that compare the same subjects twice; they need a pairing key.
-PAIRED_TESTS = {"paired_t", "wilcoxon", "rm_anova", "friedman"}
+PAIRED_TESTS = {"paired_t", "wilcoxon", "rm_anova", "mixed", "friedman"}
 
 #: Tests that only mean something against a designated control group.
 CONTROL_TESTS = {"dunnett"}
@@ -44,6 +44,8 @@ class Comparison:
     n_a: int = 0
     n_b: int = 0
     effect: float = float("nan")      # Cohen's d or rank-biserial r
+    difference: float | None = None   # the model's, when there is one
+    df: float | None = None           # its degrees of freedom
 
     @property
     def stars(self) -> str:
@@ -376,8 +378,8 @@ def pairwise(groups: dict[str, np.ndarray], test: str = "auto",
         return []
     test = STATS_TEST.normalise(test)
     mode = STATS_MODE.normalise(mode)
-    if test in PAIRED_TESTS and not paired:
-        return []
+    if test == "mixed" or (test in PAIRED_TESTS and not paired):
+        return []                    # the mixed model has mixed_pairs()
     clean = {}
     for k, v in groups.items():
         arr = np.asarray(v, dtype=float)
@@ -544,6 +546,31 @@ def dunn_paired(paired: dict, pairs: list) -> list[Comparison]:
         p = float(2 * sps.norm.sf(abs(z)))
         out.append(Comparison(a, b, float(z), p, p, "Dunn", n, n,
                               cohens_d(column[a], column[b])))
+    return out
+
+
+def mixed_pairs(result: dict, named: dict, groups: dict, pairs: list,
+                correction: str) -> list[Comparison]:
+    """Pairs of conditions after a mixed model, from the model itself.
+
+    `named` maps the label of a group to the condition of the model. Every
+    subject weighs in every comparison, so that one measured only once still
+    counts; the degrees of freedom are those of each difference.
+    """
+    out = []
+    for a, b in pairs:
+        if named.get(a) not in result["names"] \
+                or named.get(b) not in result["names"]:
+            continue
+        found = mixed.compare(result, named[a], named[b])
+        if not np.isfinite(found["p"]):
+            continue
+        out.append(Comparison(
+            a, b, found["t"], found["p"], found["p"], "Modèle mixte",
+            groups[a].size, groups[b].size, cohens_d(groups[a], groups[b]),
+            found["estimate"], found["ddf"]))
+    for comp, adjusted in zip(out, adjust([c.p for c in out], correction)):
+        comp.p_adj = adjusted
     return out
 
 
@@ -1214,6 +1241,7 @@ TEST_LABELS = {
     "paired_t": "t apparié", "mannwhitney": "Mann-Whitney",
     "wilcoxon": "Wilcoxon apparié", "tukey": "Tukey HSD",
     "dunnett": "Dunnett", "rm_anova": "ANOVA à mesures répétées",
+    "mixed": "Modèle mixte",
     "welch_anova": "ANOVA de Welch", "games_howell": "Games-Howell",
     "dunnett_t3": "Dunnett T3",
 }

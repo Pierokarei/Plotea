@@ -43,7 +43,7 @@ tout texte d'interface sans traduction.
 | **Types de graphiques** | courbes, nuages de points, histogrammes, boxplots, violin plots, barres avec erreurs (simples et groupées à deux facteurs), **courbes de survie Kaplan-Meier**, **tableaux de contingence** (barres empilées en pourcentages ou en effectifs), **avant/après apparié** (une ligne par sujet), **Bland-Altman** (concordance de deux méthodes de mesure), **cartes de chaleur** (valeurs, scores z, matrice de corrélation, classification hiérarchique), **courbes ROC** (aire sous la courbe de DeLong, seuil optimal, comparaison de marqueurs), **volcan** (un test t par ligne : gènes, protéines) |
 | **Thématiques** | Nature, Science, Cell, PNAS, Minimal, Grayscale — typographie, largeur de colonne et palette conformes aux instructions aux auteurs |
 | **Export** | SVG, PDF, EPS (vectoriels, texte éditable) · PNG, TIFF, JPEG jusqu'à 1200 dpi (600 dpi par défaut) |
-| **Statistiques** | t de Student / Welch / apparié, Mann-Whitney, Wilcoxon, **ANOVA de Welch + Games-Howell ou Dunnett T3**, ANOVA + Tukey, Kruskal-Wallis, **Dunnett vs contrôle**, **ANOVA à mesures répétées** (avec correction de Greenhouse-Geisser), **Friedman + Dunn** (p exact pour les petits effectifs), **tests t multiples** (un par ligne), **log-rank** sur les courbes de survie, **test exact de Fisher et khi²** (avec ou sans correction de Yates) sur les tableaux de contingence, avec odds ratio, risque relatif et V de Cramér ; corrections Bonferroni / Šidák / Holm / Holm-Šidák / FDR ; **corrélation de Pearson ou de Spearman** avec IC 95 % ; **détection de valeurs aberrantes (Grubbs)** ; barres de significativité automatiques, y compris sur les barres groupées à deux facteurs |
+| **Statistiques** | t de Student / Welch / apparié, Mann-Whitney, Wilcoxon, **ANOVA de Welch + Games-Howell ou Dunnett T3**, ANOVA + Tukey, Kruskal-Wallis, **Dunnett vs contrôle**, **ANOVA à mesures répétées** (avec correction de Greenhouse-Geisser), **modèle mixte** quand des mesures manquent (REML, Kenward-Roger, un ou deux facteurs), **Friedman + Dunn** (p exact pour les petits effectifs), **tests t multiples** (un par ligne), **log-rank** sur les courbes de survie, **test exact de Fisher et khi²** (avec ou sans correction de Yates) sur les tableaux de contingence, avec odds ratio, risque relatif et V de Cramér ; corrections Bonferroni / Šidák / Holm / Holm-Šidák / FDR ; **corrélation de Pearson ou de Spearman** avec IC 95 % ; **détection de valeurs aberrantes (Grubbs)** ; barres de significativité automatiques, y compris sur les barres groupées à deux facteurs |
 | **Ajustements** | linéaire, polynomial, exponentiel, logarithmique, puissance, Michaelis-Menten, Hill 4PL et **5PL asymétrique** (dose-réponse), gaussienne, sigmoïde — ajustés sur chaque réplicat comme Prism, avec R², erreurs types et bande de confiance 95 % ; **pondération 1/Y ou 1/Y²** ; **comparaison de courbes** par le test F de Prism (« l'EC50 de A diffère-t-elle de celle de B ? », ou une seule courbe pour toutes les séries) ; **dosage sur gamme étalon** (ELISA, Bradford, qPCR) : concentration des échantillons inconnus avec IC 95 %, réplicats moyennés, facteur de dilution, sans extrapolation hors des étalons ; **aire sous la courbe** (méthode des trapèzes, ligne de base Y = 0, première valeur ou valeur fixée, erreur type de Bailer) avec une aire par sujet et comparaison des groupes en un clic |
 | **Figures composites** | plusieurs graphiques sur une même figure, grille au choix, lettres A/B/C automatiques, axes partageables |
 | **Transformations** | % du contrôle, normalisation 0-100, log10 / ln / log2, score z, soustraction de la ligne de base, rapport à une colonne, moyenne des réplicats |
@@ -276,8 +276,8 @@ séries Y.
 Le graphique **Avant/après** montre ce qu'un graphique en barres de deux
 moyennes cache : une ligne relie les mesures de chaque sujet, et l'on voit si
 tous ont évolué dans le même sens. Le test recommandé y est le t apparié ;
-Wilcoxon et l'ANOVA à mesures répétées (au-delà de deux conditions) se
-choisissent explicitement.
+Wilcoxon et, au-delà de deux conditions, l'ANOVA à mesures répétées, le
+modèle mixte ou Friedman se choisissent explicitement.
 
 Un test apparié compare deux mesures du **même** sujet. Plotea a donc besoin
 de savoir qui est qui :
@@ -379,6 +379,21 @@ hiérarchique pour rapprocher les profils semblables, et les arbres du
 regroupement (dendrogrammes) sont dessinés le long de la matrice. Échelle divergente
 centrée sur 0 pour les valeurs centrées, séquentielle sinon, lisibles par
 les daltoniens ; cases manquantes en gris.
+
+### Mesures répétées avec des trous (modèle mixte)
+
+Une souris absente un jour, et l'ANOVA à mesures répétées l'écarte tout
+entière. Le test **Modèle mixte** garde toutes ses mesures : indiquez la
+colonne du sujet dans **Appariement**. Quand rien ne manque, il donne
+exactement l'ANOVA à mesures répétées.
+
+Avec deux facteurs (un traitement et un temps, par exemple), tracez des
+barres avec « Grouper par » et « Sous-groupe » : le tableau donne l'effet de
+chacun et leur interaction. Plotea lit dans les noms des sujets lequel des
+deux facteurs est répété et l'écrit au-dessus des résultats ; si vos souris
+sont numérotées 1, 2, 3 dans chaque groupe, précisez-le dans **Mêmes sujets
+dans**. Il suppose que les mesures manquent au hasard. Exemple « Suivi
+longitudinal ».
 
 ### Tests t multiples
 
@@ -563,8 +578,8 @@ publié) et le test qui vérifie que Plotea la calcule correctement.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # série rapide, sans fenêtre : 899 tests, ~1 min 30
-pytest                      # 1218 tests, environ 8 minutes
+pytest -m "not gui"         # série rapide, sans fenêtre : 929 tests, ~1 min 30
+pytest                      # 1250 tests, environ 8 minutes
 pytest tests/test_anova.py  # une seule suite
 pytest -k paired            # un seul sujet (les tests appariés)
 ```
@@ -581,6 +596,7 @@ avant chaque commit, et la CI lance toujours la suite complète.
 | `test_contingency.py` | Fisher, khi², odds ratio et risque relatif, vérifiés sur des résultats publiés |
 | `test_layout.py` | noms de groupes sans chevauchement, police du journal et texte éditable dans les fichiers exportés |
 | `test_performance.py` | rien n'est calculé ni réécrit deux fois, et la moindre valeur changée l'est toujours ; enregistrement interrompu sans perte |
+| `test_mixed.py` | modèle mixte : résultats publiés de R (pbkrtest, nlme), égalité avec l'ANOVA quand rien ne manque, fausses alertes et biais simulés |
 | `test_ranks.py` | Friedman et Spearman : p exact contre le dénombrement complet et les tables de 1937, corrections de Šidák |
 | `test_multiple.py` | tests t multiples : chaque ligne contre SciPy, fausses découvertes simulées, volcan, 20 000 lignes |
 | `test_fit_weights.py` | 5PL et pondération 1/Y² : équation de Prism, moindres carrés pondérés résolus à la main, couverture des dosages |

@@ -128,6 +128,7 @@ class StatsPanel(QWidget):
         self.fits.setFont(QFont("Consolas" if hasattr(QFont, "Monospace")
                                 else "monospace", 10))
         self.anova = _table()
+        self.estimates = _table()
         self.outliers = _table()
         self.effects = _table()
         self.assay = _table()
@@ -138,6 +139,7 @@ class StatsPanel(QWidget):
         self.tabs.addTab(self.desc, tr("Descriptives"))
         self.tabs.addTab(self._build_tests(), tr("Comparaisons"))
         self.tabs.addTab(self.anova, tr("ANOVA 2 facteurs"))
+        self.tabs.addTab(self.estimates, tr("Moyennes du modèle"))
         self.tabs.addTab(self.fits, tr("Ajustements"))
         self.tabs.addTab(self.assay, tr("Dosage"))
         self.tabs.addTab(self.areas, tr("Aires"))
@@ -178,6 +180,7 @@ class StatsPanel(QWidget):
         self._desc_rows: list[dict] = []
         self._test_rows: list[dict] = []
         self._anova_rows: list[dict] = []
+        self._estimate_rows: list[dict] = []
         self._outlier_rows: list[dict] = []
         self._effect_rows: list[dict] = []
         self._assay_rows: list[dict] = []
@@ -190,7 +193,8 @@ class StatsPanel(QWidget):
         self.tabs.setTabVisible(self.tabs.indexOf(self.effects), False)
         self.tabs.setTabVisible(self.tabs.indexOf(self.assay), False)
         self.tabs.setTabVisible(self.tabs.indexOf(self.areas), False)
-        for table in (self.roc, self.correlation, self.multiple):
+        for table in (self.roc, self.correlation, self.multiple,
+                      self.estimates):
             self.tabs.setTabVisible(self.tabs.indexOf(table), False)
 
     # ------------------------------------------------------------------
@@ -290,6 +294,10 @@ class StatsPanel(QWidget):
         anova_tab = self.tabs.indexOf(self.anova)
         self.tabs.setTabVisible(anova_tab, bool(info.anova))
         self.tabs.setTabText(anova_tab, tr(info.anova_title or "ANOVA"))
+        self._estimate_rows = list(info.estimates)
+        _fill(self.estimates, self._estimate_rows)
+        self.tabs.setTabVisible(self.tabs.indexOf(self.estimates),
+                                bool(self._estimate_rows))
         _fill(self.outliers, info.outliers, highlight="p")
         self._outlier_rows = list(info.outliers)
         self.tabs.setTabVisible(self.tabs.indexOf(self.outliers),
@@ -337,6 +345,8 @@ class StatsPanel(QWidget):
         if info.warnings:
             self.header.setText(self.header.text() + "   |   "
                                 + " ; ".join(info.warnings))
+        # one line, cut where the panel ends: the rest is under the pointer
+        self.header.setToolTip(self.header.text().replace("   |   ", "\n"))
 
     # ------------------------------------------------------------------
     def _current_rows(self) -> list[dict]:
@@ -344,6 +354,7 @@ class StatsPanel(QWidget):
         return {id(self.desc): self._desc_rows,
                 id(self.tests_page): self._test_rows,
                 id(self.anova): self._anova_rows,
+                id(self.estimates): self._estimate_rows,
                 id(self.outliers): self._outlier_rows,
                 id(self.effects): self._effect_rows,
                 id(self.assay): self._assay_rows,

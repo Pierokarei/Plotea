@@ -981,6 +981,9 @@ class Inspector(QWidget):
             "Obligatoire en format long pour un test apparié ; en format "
             "large, la ligne du tableau sert d'appariement."))
         sec.add_widget(self.hint_pair)
+        self.cmb_repeated = self._bind(QComboBox(), "repeated_factor")
+        self.fill(self.cmb_repeated, enums.REPEATED)
+        sec.add_row(tr("Mêmes sujets dans"), self.cmb_repeated)
         self.cmb_corr = self._bind(QComboBox(), "stats_correction")
         self.fill(self.cmb_corr, enums.CORRECTION)
         sec.add_row(tr("Correction"), self.cmb_corr)
@@ -999,8 +1002,8 @@ class Inspector(QWidget):
             "indépendants, t apparié pour deux conditions sur les mêmes "
             "sujets. Les tests non paramétriques se choisissent "
             "explicitement. Dunnett exige un groupe contrôle ; l'ANOVA à "
-            "mesures répétées et Friedman exigent une colonne "
-            "d'appariement.")))
+            "mesures répétées, le modèle mixte et Friedman exigent une "
+            "colonne d'appariement.")))
 
     def set_group_labels(self, labels: list[str]):
         """Feed the control-group combo after each render."""
@@ -1135,6 +1138,8 @@ class Inspector(QWidget):
         # by itself
         for widget, shown in (
                 (self.cmb_design, cat),
+                (self.cmb_repeated, cat and self.spec.stats_test == "mixed"
+                 and t == "bar" and bool(self.spec.subgroup)),
                 (self.cmb_posthoc, cat and self.spec.stats_test in (
                     "auto", "welch_anova"))):
             widget.setVisible(shown)

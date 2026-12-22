@@ -201,6 +201,7 @@ STATS_TEST = Enum("stats_test", [
     ("kruskal_dunn", "Kruskal-Wallis + Dunn"),
     ("dunnett", "Dunnett (vs contrôle)"),
     ("rm_anova", "ANOVA à mesures répétées"),
+    ("mixed", "Modèle mixte (mesures manquantes)"),
     ("friedman", "Friedman + Dunn"),
 ], legacy={"Auto": "auto"})
 
@@ -209,6 +210,15 @@ DESIGN = Enum("design", [
     ("unknown", "Non précisé"),
     ("independent", "Groupes indépendants"),
     ("paired", "Mêmes sujets (apparié)"),
+])
+
+#: With two factors, which one is measured on the same subjects. Read from
+#: the subjects' names, unless one name serves for two animals.
+REPEATED = Enum("repeated_factor", [
+    ("auto", "Selon les noms des sujets"),
+    ("second", "Les sous-groupes"),
+    ("first", "Les groupes"),
+    ("both", "Les deux facteurs"),
 ])
 
 #: Pairs after an ANOVA of Welch: all pairs, or a family of chosen ones.
@@ -375,6 +385,7 @@ SPEC_FIELDS = {
     "volcano_correction": CORRECTION,
     "stats_test": STATS_TEST,
     "design": DESIGN,
+    "repeated_factor": REPEATED,
     "posthoc": POSTHOC,
     "contingency_test": CONTINGENCY_TEST,
     "contingency_view": CONTINGENCY_VIEW,

@@ -102,7 +102,7 @@ def test_it_describes_the_version_people_have():
 def test_what_it_says_is_missing_is_still_missing():
     """If one of these arrives, the page must say so."""
     tests = {choice.key for choice in enums.STATS_TEST}
-    assert not {"brown_forsythe", "mixed_model"} & tests
+    assert not {"brown_forsythe"} & tests
     assert enums.VOLCANO_TEST.keys() == ["welch", "student"]
     assert enums.FIT_WEIGHT.keys() == ["none", "y", "y2"]
 

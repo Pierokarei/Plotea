@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 
 from ..i18n import tr
-from . import auc, diagnostics, fitting, multiple, ranks, roc, summary
+from . import auc, diagnostics, fitting, mixed, multiple, ranks, roc, summary
 from . import stats as st
 from .enums import ERROR_TYPE, STATS_TEST
 from .memo import recall
@@ -56,6 +56,8 @@ class RenderInfo:
     test_used: str = ""          # the test that ran ("auto" resolved)
     recommendation: dict = field(default_factory=dict)  # why, in words
     diagnostics: dict = field(default_factory=dict)     # never deciding
+    mixed: dict = field(default_factory=dict)       # subjects, repeated...
+    estimates: list = field(default_factory=list)   # the model's means
     subjects: int = 0            # before-after: subjects drawn as lines
     agreement: list = field(default_factory=list)   # Bland-Altman rows
     bland_altman: dict = field(default_factory=dict)
@@ -228,20 +230,61 @@ def extract_paired(df: pd.DataFrame, spec: PlotSpec) -> dict | None:
         if (not key_col or key_col not in df.columns
                 or value_col not in df.columns):
             return None
-        out: dict[str, dict] = {}
-        for label, sub in df.groupby(spec.group, sort=False):
-            out[str(label)] = {str(subject): value for subject, value
-                               in zip(sub[key_col], _num(sub[value_col]))}
-        return out
+        return {str(label): _per_subject(sub[key_col], _num(sub[value_col]))
+                for label, sub in df.groupby(spec.group, sort=False)}
 
     cols = [c for c in spec.y if c in df.columns]
     if len(cols) < 2:
         return None
-    if key_col and key_col in df.columns:
-        subjects = [str(s) for s in df[key_col]]
-    else:
-        subjects = [str(i) for i in range(len(df))]
-    return {c: dict(zip(subjects, _num(df[c]))) for c in cols}
+    subjects = (df[key_col] if key_col and key_col in df.columns
+                else pd.Series(range(len(df))))
+    return {c: _per_subject(subjects, _num(df[c])) for c in cols}
+
+
+def _per_subject(subjects, values) -> dict:
+    """{subject: value}: the mean of a subject measured several times, so
+    that no measure is lost and none counts as another subject. A row that
+    names no subject belongs to none."""
+    table = pd.DataFrame({"s": list(subjects), "v": values}).dropna(
+        subset=["s"])
+    if not table["s"].duplicated().any():
+        return {str(s): float(v) for s, v in zip(table["s"], table["v"])}
+    return {str(s): float(v) for s, v
+            in table.groupby("s", sort=False)["v"].mean().items()}
+
+
+def extract_cells(df: pd.DataFrame, spec: PlotSpec) -> dict | None:
+    """Two crossed factors: {(group, subgroup): {subject: value}}."""
+    needed = (spec.group, spec.subgroup, spec.stats_pair_by,
+              spec.y[0] if spec.y else "")
+    if not all(c and c in df.columns for c in needed):
+        return None
+    return {(str(a), str(b)): _per_subject(
+                sub[spec.stats_pair_by], _num(sub[spec.y[0]]))
+            for (a, b), sub in df.groupby([spec.group, spec.subgroup],
+                                          sort=False)}
+
+
+def _warn_of_replicates(df: pd.DataFrame, spec: PlotSpec, info,
+                        crossed: bool = False):
+    """Say it when a subject has several values where one is expected."""
+    if not spec.stats_pair_by or spec.stats_pair_by not in df.columns:
+        return
+    long = spec.group and spec.group in df.columns
+    keys = ([spec.group] if long else []) + (
+        [spec.subgroup] if crossed else []) + [spec.stats_pair_by]
+    values = [c for c in (spec.y[:1] if long else spec.y) if c in df.columns]
+    if not values:
+        return
+    known = np.any([np.isfinite(_num(df[c])) for c in values], axis=0)
+    rows = df.loc[known, keys].dropna()
+    count = int((rows.groupby(keys, sort=False).size() > 1).sum())
+    if count:
+        text = tr("{count} fois, un même sujet a plusieurs valeurs dans une "
+                  "même condition : leur moyenne est utilisée.").format(
+                      count=count)
+        if text not in info.warnings:
+            info.warnings.append(text)
 
 
 @dataclass
@@ -1384,6 +1427,7 @@ def draw_paired(ax, df: pd.DataFrame, spec: PlotSpec, theme: Theme,
             "Avant/après : choisissez la colonne du sujet dans « Appariement »"
             " pour relier les mesures d'un même sujet."))
     else:
+        _warn_of_replicates(df, spec, info)
         subjects = list(dict.fromkeys(s for lab in labels
                                       for s in paired.get(lab, {})))
         drawn = 0
@@ -1692,6 +1736,7 @@ def draw_bland_altman(ax, df: pd.DataFrame, spec: PlotSpec, theme: Theme,
             "Bland-Altman : choisissez la colonne du sujet dans "
             "« Appariement » pour savoir quelles mesures vont ensemble."))
         return _no_data(ax)
+    _warn_of_replicates(df, spec, info)
     a, b = st.matched(paired, labels[0], labels[1])
     percent = spec.ba_view == "percent"
     result = st.bland_altman(a, b, percent=percent)
@@ -2509,7 +2554,7 @@ def recommend(spec: PlotSpec, groups: dict, two_factor: bool) -> dict:
             "Plusieurs temps ou conditions mesurés sur les mêmes sujets : "
             "le test dépend de la question posée. Choisissez-le dans la "
             "section Statistiques, par exemple l'ANOVA à mesures "
-            "répétées."))
+            "répétées, ou le modèle mixte s'il manque des mesures."))
     if k == 2:
         return advice("welch", tr("Test recommandé : Welch"), tr(
             "Deux groupes indépendants ont été identifiés. Le test de Welch "
@@ -2558,6 +2603,9 @@ def _run_statistics(ax, groups, positions, tops, spec: PlotSpec, theme: Theme,
                 "facteurs."))
             return
 
+    if test == "mixed":
+        _run_mixed(ax, groups, positions, tops, spec, theme, df, info)
+        return
     paired = None
     if test in st.PAIRED_TESTS:
         if info.stat_pairs is not None:
@@ -2571,8 +2619,11 @@ def _run_statistics(ax, groups, positions, tops, spec: PlotSpec, theme: Theme,
                 tr("Test apparié : choisissez la colonne d'appariement "
                 "(sujet, patient, réplicat) dans la section Statistiques."))
             return
+        _warn_of_replicates(df, spec, info)
 
-    if test == "rm_anova":
+    # the pairs asked for are paired: so is the global test above them
+    several = len(paired or {}) > 2
+    if test == "rm_anova" or (test == "paired_t" and several):
         rows, message = recall(st.repeated_measures_anova, paired)
         info.anova, info.anova_message = rows, message
         info.anova_title = "ANOVA à mesures répétées"
@@ -2580,9 +2631,10 @@ def _run_statistics(ax, groups, positions, tops, spec: PlotSpec, theme: Theme,
             effect = rows[0]
             info.omnibus = ("ANOVA à mesures répétées", effect["F"],
                             effect["p"])
+            _suggest_mixed(paired, info)
         elif message:
             info.warnings.append(message)
-    elif test == "friedman":
+    elif test == "friedman" or (test == "wilcoxon" and several):
         if len(paired) < 3:
             info.warnings.append(tr(
                 "Friedman compare au moins trois conditions : pour deux, "
@@ -2593,9 +2645,11 @@ def _run_statistics(ax, groups, positions, tops, spec: PlotSpec, theme: Theme,
             info.warnings.append(tr(
                 "Friedman : il faut au moins deux sujets mesurés dans toutes "
                 "les conditions."))
-            return
-        info.friedman = found
-        info.omnibus = ("Friedman", found["stat"], found["p"])
+            if test == "friedman":
+                return
+        else:
+            info.friedman = found
+            info.omnibus = ("Friedman", found["stat"], found["p"])
     elif len(groups) > 2 and info.stat_pairs is None:
         info.omnibus = recall(st.omnibus, groups, test)
     comps = recall(st.pairwise, groups, test, spec.stats_correction,
@@ -2608,6 +2662,150 @@ def _run_statistics(ax, groups, positions, tops, spec: PlotSpec, theme: Theme,
             tr("Aucun sujet mesuré dans les deux groupes : appariement "
             "impossible avec cette colonne."))
     draw_brackets(ax, comps, positions, tops, spec, theme)
+
+
+def _suggest_mixed(paired: dict, info: RenderInfo):
+    """A subject missing once was left out whole: the mixed model keeps it."""
+    present = {s for values in paired.values() for s, v in values.items()
+               if np.isfinite(v)}
+    left_out = len(present) - len(st.complete_cases(paired)[1])
+    if left_out:
+        info.warnings.append(tr(
+            "{count} sujet(s) incomplet(s) laissé(s) de côté par l'ANOVA : "
+            "« Modèle mixte (mesures manquantes) » les garde.").format(
+                count=left_out))
+
+
+#: Why the mixed model could not be fitted, in words.
+_NOT_MIXED = {
+    "conditions": "Modèle mixte : deux conditions au minimum sont "
+                  "nécessaires.",
+    "levels": "Deux niveaux au minimum sont nécessaires par facteur.",
+    "empty": "Certaines combinaisons n'ont aucune donnée.",
+    "subjects": "Modèle mixte : il faut au moins deux sujets mesurés "
+                "plusieurs fois.",
+    "independent": "Modèle mixte : aucun sujet n'est mesuré plusieurs fois. "
+                   "Vérifiez la colonne d'appariement ; pour des sujets "
+                   "tous différents, l'ANOVA à deux facteurs convient.",
+    "estimate": "Modèle mixte : ces données ne permettent pas d'estimer la "
+                "variance entre sujets et celle des mesures.",
+}
+
+
+def _run_mixed(ax, groups, positions, tops, spec, theme, df, info):
+    """The mixed model, on one factor or on two crossed ones."""
+    crossed = info.stat_pairs is not None
+    data = extract_cells(df, spec) if crossed else extract_paired(df, spec)
+    info.anova, info.anova_message = [], ""      # not beside another ANOVA
+    if data is None:
+        info.warnings.append(
+            tr("Test apparié : choisissez la colonne d'appariement "
+               "(sujet, patient, réplicat) dans la section Statistiques."))
+        return
+    _warn_of_replicates(df, spec, info, crossed)
+    if crossed:
+        found = recall(mixed.two_factors, data, spec.group, spec.subgroup,
+                       spec.repeated_factor)
+        named = {f"{a}{CELL_SEP}{b}": (a, b) for a, b in data}
+        pairs = info.stat_pairs
+    else:
+        found = recall(mixed.one_factor, data)
+        named = {name: name for name in data}
+        pairs = ([(spec.stats_control, g) for g in groups
+                  if g != spec.stats_control]
+                 if spec.stats_mode == "vs_control"
+                 and spec.stats_control in groups
+                 else list(itertools.combinations(groups, 2)))
+    if not found["problem"] and not all(
+            np.isfinite(test["p"]) for _, test in found["effects"]):
+        found = {"problem": "estimate"}
+    if found["problem"]:
+        info.warnings.append(tr(_NOT_MIXED[found["problem"]]))
+        return
+    info.anova_title = "Modèle mixte"
+    info.anova = mixed_rows(found, spec)
+    info.anova_message = mixed_message(found, spec)
+    if not crossed:
+        test = found["effects"][0][1]
+        info.omnibus = ("Modèle mixte", float(test["F"]), test["p"])
+    if found["variances"][0][1] < 0:
+        info.warnings.append(tr(
+            "Variance entre sujets négative : deux mesures d'un même sujet "
+            "ne se ressemblent pas plus que celles de deux sujets. "
+            "Vérifiez la colonne d'appariement."))
+    if crossed and spec.repeated_factor == "auto" \
+            and found["repeated"] == "both":
+        info.warnings.append(tr(
+            "Les mêmes noms de sujets se retrouvent dans chaque « {a} » et "
+            "chaque « {b} » : ils sont pris pour les mêmes sujets. Si des "
+            "sujets différents portent le même nom, indiquez dans « Mêmes "
+            "sujets dans » lequel des deux facteurs est répété.").format(
+                a=spec.group, b=spec.subgroup))
+    info.mixed = {key: found[key] for key in (
+        "subjects", "incomplete", "observations", "repeated")}
+    info.mixed["epsilon"] = any("p_gg" in t for _, t in found["effects"])
+    label = {condition: name for name, condition in named.items()}
+    info.estimates = [{
+        "Groupe": label[row["name"]], "n": row["n"],
+        "Moyenne observée": row["observed"],
+        "Moyenne du modèle": row["mean"], "Erreur type": row["se"],
+        "IC 95 % bas": row["low"], "IC 95 % haut": row["high"]}
+        for row in mixed.means(found)]
+    # one value per subject, as the model saw them
+    seen = {name: np.array([v for v in data[condition].values()
+                            if np.isfinite(v)])
+            for name, condition in named.items()}
+    info.comparisons = st.mixed_pairs(found, named, seen, pairs,
+                                      spec.stats_correction)
+    draw_brackets(ax, info.comparisons, positions, tops, spec, theme)
+
+
+def mixed_rows(found: dict, spec: PlotSpec) -> list[dict]:
+    """The effects, then the variances: the table of the Analyses panel."""
+    nothing = float("nan")
+    corrected = any("p_gg" in test for _, test in found["effects"])
+    rows = []
+    for source, test in found["effects"]:
+        row = {"Source": source, "ddl": test["df"], "ddl (dén.)": test["ddf"],
+               "F": float(test["F"]), "p": test["p"]}
+        if corrected:
+            row["p (Greenhouse-Geisser)"] = test.get("p_gg", nothing)
+        rows.append({**row, "Variance": nothing, "SD": nothing})
+    for source, variance in found["variances"]:
+        if " x " in source:
+            source = tr("Sujets x {factor}").format(
+                factor=source.split(" x ", 1)[1])
+        row = {"Source": source, "ddl": nothing, "ddl (dén.)": nothing,
+               "F": nothing, "p": nothing}
+        if corrected:
+            row["p (Greenhouse-Geisser)"] = nothing
+        rows.append({**row, "Variance": float(variance),
+                     "SD": float(np.sqrt(variance)) if variance >= 0
+                     else nothing})
+    return rows
+
+
+def mixed_message(found: dict, spec: PlotSpec) -> str:
+    """Who was measured, and what was understood of the design."""
+    parts = [tr("{subjects} sujets, dont {incomplete} incomplet(s), tous "
+                "gardés ; {observations} mesures").format(**{
+                    key: found[key] for key in ("subjects", "incomplete",
+                                                "observations")})]
+    if found["repeated"] != "one":
+        parts.append({
+            "second": tr("mêmes sujets pour chaque « {b} », sujets "
+                         "différents selon « {a} »"),
+            "first": tr("mêmes sujets pour chaque « {a} », sujets "
+                        "différents selon « {b} »"),
+            "both": tr("mêmes sujets pour chaque « {a} » et chaque "
+                       "« {b} »")}[found["repeated"]].format(
+                           a=spec.group, b=spec.subgroup))
+    for _, test in found["effects"]:
+        if "epsilon" in test:
+            parts.append(tr("Greenhouse-Geisser epsilon = {epsilon:.3f}"
+                            ).format(epsilon=test["epsilon"]))
+            break
+    return " ; ".join(parts)
 
 
 def series_colors(spec: PlotSpec, labels: list[str]) -> list[str]:

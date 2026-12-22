@@ -38,7 +38,7 @@ any interface text that has no translation.
 | **Plot types** | line, scatter, histogram, box plot, violin plot, bars with error bars (simple, and grouped with two factors), **Kaplan-Meier survival curves**, **contingency tables** (bars stacked in percentages or counts), **paired before-after** (one line per subject), **Bland-Altman** (agreement of two measurement methods), **heat maps** (values, z-scores, correlation matrix, hierarchical clustering), **ROC curves** (DeLong's area under the curve, optimal cut-off, markers compared), **volcano** (one t test per row: genes, proteins) |
 | **Themes** | Nature, Science, Cell, PNAS, Minimal, Grayscale: typography, column width and palette that follow each journal's author guidelines |
 | **Export** | SVG, PDF, EPS (vector, editable text) · PNG, TIFF, JPEG up to 1200 dpi (600 dpi by default) |
-| **Statistics** | Student's / Welch's / paired t-test, Mann-Whitney, Wilcoxon, **Welch ANOVA + Games-Howell or Dunnett T3**, ANOVA + Tukey, Kruskal-Wallis, **Dunnett vs control**, **repeated-measures ANOVA** (with Greenhouse-Geisser correction), **Friedman + Dunn** (exact p for small samples), **multiple t tests** (one per row), **log-rank** on survival curves, **Fisher's exact test and chi-square** (with or without Yates' correction) on contingency tables, with odds ratio, relative risk and Cramér's V; Bonferroni / Šidák / Holm / Holm-Šidák / FDR corrections; **Pearson or Spearman correlation** with its 95 % CI; **outlier detection (Grubbs)**; automatic significance bars, including on bars grouped by two factors |
+| **Statistics** | Student's / Welch's / paired t-test, Mann-Whitney, Wilcoxon, **Welch ANOVA + Games-Howell or Dunnett T3**, ANOVA + Tukey, Kruskal-Wallis, **Dunnett vs control**, **repeated-measures ANOVA** (with Greenhouse-Geisser correction), **mixed model** when measurements are missing (REML, Kenward-Roger, one or two factors), **Friedman + Dunn** (exact p for small samples), **multiple t tests** (one per row), **log-rank** on survival curves, **Fisher's exact test and chi-square** (with or without Yates' correction) on contingency tables, with odds ratio, relative risk and Cramér's V; Bonferroni / Šidák / Holm / Holm-Šidák / FDR corrections; **Pearson or Spearman correlation** with its 95 % CI; **outlier detection (Grubbs)**; automatic significance bars, including on bars grouped by two factors |
 | **Fits** | linear, polynomial, exponential, logarithmic, power, Michaelis-Menten, Hill 4PL and **asymmetric 5PL** (dose-response), Gaussian, sigmoid, fitted to every replicate as Prism does, with R², standard errors and a 95 % confidence band; **1/Y or 1/Y² weighting**; **curve comparison** with Prism's F test ("does A's EC50 differ from B's?", or one curve for all series); **standard curve assays** (ELISA, Bradford, qPCR): concentration of unknown samples with a 95 % CI, replicates averaged, dilution factor, no extrapolation beyond the standards; **area under the curve** (trapezoidal rule, baseline Y = 0, first value or a fixed value, Bailer's standard error) with one area per subject and groups compared in one click |
 | **Composite figures** | several plots on one figure, grid of your choice, automatic A/B/C lettering, shared axes |
 | **Transforms** | percent of control, 0-100 normalization, log10 / ln / log2, z-score, baseline subtraction, ratio to a column, mean of replicates |
@@ -260,8 +260,8 @@ of computing them. Example "Published summaries (mean, SD, n)".
 The **Before-after** plot shows what a bar chart of two means hides: a
 line joins each subject's measurements, and you see whether all of them
 moved the same way. The recommended test there is the paired t; Wilcoxon
-and the repeated-measures ANOVA (beyond two conditions) are chosen
-explicitly.
+and, beyond two conditions, the repeated-measures ANOVA, the mixed model or
+Friedman are chosen explicitly.
 
 A paired test compares two measurements of the **same** subject, so Plotea
 needs to know which is which:
@@ -357,6 +357,20 @@ by hierarchical clustering to bring similar profiles together, with
 the clustering trees (dendrograms) drawn along the matrix. A diverging
 scale centred on 0 for centred values, a sequential one otherwise, both
 readable by the colour-blind; missing cells in grey.
+
+### Repeated measures with gaps (mixed model)
+
+One mouse missing one day, and a repeated-measures ANOVA drops it whole. The
+**Mixed model** test keeps all its measurements: give the subject column
+under **Pairing**. When nothing is missing, it gives exactly the
+repeated-measures ANOVA.
+
+With two factors (a treatment and a time, say), draw bars with "Group by"
+and "Subgroup": the table gives the effect of each and their interaction.
+Plotea reads from the subjects' names which of the two factors is repeated
+and writes it above the results; if your mice are numbered 1, 2, 3 in every
+group, say so under **Same subjects across**. It assumes that measurements
+are missing at random. Example "Longitudinal follow-up".
 
 ### Multiple t tests
 
@@ -542,8 +556,8 @@ dataset) and the test that checks Plotea computes it correctly.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # quick run, no window: 899 tests, ~1 min 30
-pytest                      # 1218 tests, about 8 minutes
+pytest -m "not gui"         # quick run, no window: 929 tests, ~1 min 30
+pytest                      # 1250 tests, about 8 minutes
 pytest tests/test_anova.py  # a single suite
 pytest -k paired            # a single topic (paired tests)
 ```
@@ -560,6 +574,7 @@ commit, and the CI always runs the whole suite.
 | `test_contingency.py` | Fisher, chi-square, odds ratio and relative risk, checked against published results |
 | `test_layout.py` | group names that never overlap, the journal's font and editable text in exported files |
 | `test_performance.py` | nothing is computed or written twice, and the least changed value always is; a save stopped without loss |
+| `test_mixed.py` | mixed model: published R results (pbkrtest, nlme), equality with the ANOVA when nothing is missing, simulated false alarms and bias |
 | `test_ranks.py` | Friedman and Spearman: exact p against full enumeration and the 1937 tables, Šidák corrections |
 | `test_multiple.py` | multiple t tests: each row against SciPy, simulated false discoveries, volcano, 20,000 rows |
 | `test_fit_weights.py` | 5PL and 1/Y² weighting: Prism's equation, weighted least squares solved by hand, assay coverage |

@@ -371,6 +371,36 @@ def proteome(seed: int = 41) -> Dataset:
                      volcano_min=1.0)
 
 
+def follow_up(seed: int = 12) -> Dataset:
+    """Tumour volume of 14 mice over four weeks, some measures missing.
+
+    A mouse belongs to one group and is measured every week, but five missed
+    a week or left the study: a repeated-measures ANOVA would drop them
+    whole, the mixed model keeps what they gave.
+    """
+    rng = np.random.default_rng(seed)
+    rows = []
+    missing = {("M02", 3), ("M05", 2), ("M09", 4), ("M11", 3), ("M11", 4),
+               ("M13", 1)}
+    slopes = {tr("Contrôle"): 62.0, tr("Traité"): 34.0}
+    for i in range(14):
+        mouse, group = f"M{i + 1:02d}", list(slopes)[i // 7]
+        own = rng.normal(0, 16)
+        for week in range(1, 5):
+            volume = 95 + own + slopes[group] * week + rng.normal(0, 13)
+            if (mouse, week) not in missing:
+                rows.append({tr("Souris"): mouse, tr("Groupe"): group,
+                             tr("Semaine"): f"S{week}",
+                             tr("Volume (mm³)"): round(volume)})
+    return _shown_as(Dataset(tr("Suivi longitudinal"), pd.DataFrame(rows)),
+                     plot_type="bar", y=[tr("Volume (mm³)")],
+                     group=tr("Semaine"), subgroup=tr("Groupe"),
+                     stats_pair_by=tr("Souris"), stats_enabled=True,
+                     stats_test="mixed", design="paired",
+                     legend_loc="outside top", legend_ncol=2,
+                     xlabel=tr("Semaine"), ylabel=tr("Volume (mm³)"))
+
+
 EXAMPLES = {
     "Viabilité cellulaire (barres, stats)": viability,
     "Résumés publiés (moyenne, SD, n)": reported,
@@ -388,6 +418,7 @@ EXAMPLES = {
     "Deux débitmètres (Bland-Altman)": agreement,
     "Expression de gènes (carte de chaleur)": heatmap,
     "Protéome (tests t multiples, volcan)": proteome,
+    "Suivi longitudinal (modèle mixte)": follow_up,
 }
 
 

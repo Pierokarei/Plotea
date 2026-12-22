@@ -133,6 +133,24 @@ Greenhouse-Geisser (*Psychometrika* 1959).
 | Mesures répétées : même F qu'une régression à variables indicatrices | calcul indépendant | `test_advanced_stats.py::test_rm_anova_matches_a_least_squares_fit` |
 | Sphéricité : ε = 1 sous symétrie composée, et dans ses bornes | identité | `test_advanced_stats.py::test_sphericity_holds_under_compound_symmetry`, `test_advanced_stats.py::test_sphericity_stays_inside_its_bounds` |
 
+## Modèle mixte (mesures répétées incomplètes)
+
+Conditions en effets fixes, sujet en effet aléatoire (et ses interactions
+avec chaque facteur quand les deux sont répétés) ; variances estimées par
+maximum de vraisemblance restreint, tests et erreurs types de Kenward et
+Roger (*Biometrics* 1997). Une variance négative est laissée telle quelle et
+signalée : c'est ce qui garde l'égalité avec l'ANOVA.
+
+| Ce qui est vérifié | Comment | Test |
+|---|---|---|
+| Table incomplète : F = 5,9893 et 7,0219 ddl, comme le paquet R pbkrtest | données publiées | `test_mixed.py::test_kenward_roger_is_the_one_of_pbkrtest` |
+| Variances, effets et erreurs types de nlme (R) sur les données « petrol » | données publiées | `test_mixed.py::test_reml_is_the_one_of_nlme` |
+| Rien ne manque : le modèle mixte = l'ANOVA à mesures répétées, epsilon compris | identité | `test_mixed.py::test_complete_it_is_the_repeated_measures_anova` |
+| Deux facteurs, un ou deux répétés = formules du manuel | calcul indépendant | `test_mixed.py::test_one_factor_repeated_is_the_split_plot_anova`, `test_mixed.py::test_both_factors_repeated_each_has_its_own_error` |
+| Table incomplète : vraisemblance maximisée à part | calcul indépendant | `test_mixed.py::test_no_other_variances_are_more_likely` |
+| Une mesure sur cinq perdue : environ 5 % de fausses alertes | simulation | `test_mixed.py::test_false_alarms_stay_at_five_percent` |
+| Garder les sujets incomplets évite un biais que leur retrait crée | simulation | `test_mixed.py::test_keeping_the_incomplete_subjects_avoids_a_bias` |
+
 ## Valeurs aberrantes
 
 Test de Grubbs itératif (α = 0,05) ; les valeurs signalées ne sont jamais
@@ -343,6 +361,12 @@ puis mis en place d'un seul coup ; la version remplacée est conservée.
 - Un 5PL demande des points sur toute la courbe : pente et asymétrie se
   compensent, et Plotea signale quand les données ne déterminent pas
   l'asymétrie.
+- Le modèle mixte suppose que les mesures manquent au hasard : une valeur
+  absente parce qu'elle était trop haute pour l'appareil, ou parce que
+  l'animal allait trop mal, fausse le résultat, ici comme dans Prism. Il
+  suppose aussi les conditions également corrélées entre elles ; le p
+  corrigé de Greenhouse-Geisser, calculé avec les mesures manquantes, est
+  donné pour l'effet global, mais les paires n'en tiennent pas compte.
 - Les tests ne remplacent pas la vérification d'un plan expérimental :
   Plotea calcule ce qu'on lui demande sur les données qu'on lui donne.
 
