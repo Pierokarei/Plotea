@@ -6,6 +6,8 @@ A .plotea file is a zip archive:
 """
 from __future__ import annotations
 
+import errno
+import glob
 import hashlib
 import json
 import os
@@ -152,7 +154,9 @@ class Project:
         for d in self.datasets:
             if d.name == name:
                 return d
-        return self.datasets[0] if self.datasets else None
+        # a plot that names no table yet shows the first one; the table one
+        # names may be gone from a damaged file, and is then not replaced
+        return self.datasets[0] if self.datasets and not name else None
 
     def add_dataset(self, ds: Dataset) -> Dataset:
         existing = set(self.dataset_names())
@@ -416,12 +420,59 @@ def config_dir() -> str:
 # --------------------------------------------------------------------------
 # Backup copy: what stands between a power cut and an afternoon of work
 # --------------------------------------------------------------------------
-RECOVERY_NAME = "recuperation" + EXTENSION
-RECOVERY_INFO = "recuperation.json"
+RECOVERY = "recuperation"
+
+#: This program's own copy: (its path without extension, the lock on it).
+_own: tuple | None = None
+
+
+def _lock(base: str):
+    """The lock on a copy, or None when another program that runs has it.
+
+    The system lets go of it when the program ends, however it ends: a copy
+    nobody holds was left by a session that did not end on its own terms.
+    """
+    handle = open(base + ".lock", "a+b")
+    try:
+        if os.name == "nt":
+            import msvcrt
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as exc:
+        if exc.errno in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+            handle.close()
+            return None
+        # a folder on a server that knows no locks: as if it were free
+    return handle
+
+
+def _own_base() -> str:
+    """Where this program writes its copy: a place no other one uses, and
+    where no copy waits for its owner to say what to do with it."""
+    global _own
+    folder = config_dir()
+    if _own is not None:
+        if os.path.dirname(_own[0]) == folder:
+            return _own[0]
+        _own[1].close()
+        _own = None
+    number = 1
+    while True:
+        base = os.path.join(folder, RECOVERY + (
+            f"-{number}" if number > 1 else ""))
+        if not os.path.exists(base + EXTENSION):
+            handle = _lock(base)
+            if handle is not None:
+                _own = (base, handle)
+                return base
+        number += 1
 
 
 def recovery_path() -> str:
-    return os.path.join(config_dir(), RECOVERY_NAME)
+    return _own_base() + EXTENSION
 
 
 def write_recovery(project: Project) -> str:
@@ -431,43 +482,82 @@ def write_recovery(project: Project) -> str:
     during the write leaves the previous copy intact rather than half of a
     new one. The project keeps its own path and its modified flag: this is a
     safety net, not a save.
+
+    Each window open has a copy of its own: with a single one, the last to
+    write replaced the other's, and the first to save erased it.
     """
-    target = recovery_path()
-    safefile.write_atomic(target, project.write_to)
-    safefile.write_text(os.path.join(config_dir(), RECOVERY_INFO), json.dumps(
+    base = _own_base()
+    safefile.write_atomic(base + EXTENSION, project.write_to)
+    safefile.write_text(base + ".json", json.dumps(
         {"name": project.name, "origin": project.path,
          "saved": datetime.now().isoformat(timespec="seconds")},
         ensure_ascii=False, indent=2))
-    return target
+    return base + EXTENSION
 
 
 def recovery_info() -> dict | None:
     """Describe a backup copy left behind, or None when there is none.
 
     A copy only survives a session that ended badly: a normal exit, and every
-    real save, remove it.
+    real save, remove it. This program's own comes first, then the latest of
+    those no running program holds.
     """
-    path = recovery_path()
-    if not os.path.exists(path):
+    folder = config_dir()
+    own = _own[0] if _own is not None else ""
+    if own and os.path.dirname(own) == folder \
+            and os.path.exists(own + EXTENSION):
+        return _described(own)
+    left = []
+    for path in glob.glob(os.path.join(glob.escape(folder),
+                                       RECOVERY + "*" + EXTENSION)):
+        base = path[:-len(EXTENSION)]
+        handle = _lock(base)
+        if handle is not None:
+            handle.close()
+            left.append(base)
+    if not left:
         return None
+    return _described(max(left, key=lambda base: os.path.getmtime(
+        base + EXTENSION)))
+
+
+def _described(base: str) -> dict:
     info = {"name": "Projet", "origin": "", "saved": ""}
     try:
-        with open(os.path.join(config_dir(), RECOVERY_INFO),
-                  encoding="utf-8") as fh:
+        with open(base + ".json", encoding="utf-8") as fh:
             info.update(json.load(fh))
     except (OSError, ValueError):
         pass                       # the archive alone is enough to recover
-    info["path"] = path
+    info["path"] = base + EXTENSION
     return info
 
 
-def clear_recovery():
-    for name in (RECOVERY_NAME, RECOVERY_INFO, RECOVERY_NAME + ".part"):
+def adopt_recovery(path: str):
+    """The copy just reopened becomes this program's own: replaced as the
+    work goes on, and removed once it is saved."""
+    global _own
+    base = path[:-len(EXTENSION)]
+    if os.path.dirname(base) != config_dir() \
+            or (_own is not None and _own[0] == base):
+        return
+    handle = _lock(base)
+    if handle is not None:
+        if _own is not None:
+            _own[1].close()
+        _own = (base, handle)
+
+
+def clear_recovery(path: str = ""):
+    """Remove this program's copy, or the one at `path`; never another's."""
+    base = path[:-len(EXTENSION)] if path else _own[0] if _own else ""
+    if not base:
+        return
+    for name in (EXTENSION, ".json", EXTENSION + ".part"):
         try:
-            os.remove(os.path.join(config_dir(), name))
+            os.remove(base + name)
         except OSError:
             pass
-    safefile.clear_stale(recovery_path(), older_than=0)
+    safefile.clear_stale(base + EXTENSION, older_than=0)
 
 
 def save_preset(name: str, style: dict):

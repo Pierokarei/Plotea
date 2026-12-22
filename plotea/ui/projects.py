@@ -17,6 +17,7 @@ from ..core.dataset import empty_dataset
 from ..core.plotspec import PlotSpec
 from ..core.project import Project
 from ..i18n import tr
+from .widgets import may_replace
 
 FILTER = "Projet Plotea (*.plotea)"
 
@@ -137,6 +138,7 @@ class ProjectFiles(QObject):
             return False
         # The copy lives beside the configuration; the project still belongs
         # to the file it came from, and was never saved there.
+        project_mod.adopt_recovery(info["path"])
         project.path = info.get("origin", "")
         project.name = info.get("name") or project.name
         project.dirty = True
@@ -316,6 +318,10 @@ class ProjectFiles(QObject):
             FILTER)
         if not path:
             return False
+        if not path.lower().endswith(project_mod.EXTENSION):
+            path += project_mod.EXTENSION      # the dialog asked for a name
+            if not may_replace(window, path):  # that is not this file's
+                return False
         window.memory.remember_dir(path)
         before = (window.project.name, window.project.path)
         window.project.name = os.path.splitext(os.path.basename(path))[0]

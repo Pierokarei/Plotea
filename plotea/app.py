@@ -209,6 +209,7 @@ def offer_recovery(window) -> bool:
     info = project_mod.recovery_info()
     if not info:
         return False
+    path = info["path"]
 
     day, _sep, hour = (info.get("saved", "") or "").partition("T")
     when = tr("{day} à {hour}").format(day=day, hour=hour) if hour else day
@@ -230,7 +231,9 @@ def offer_recovery(window) -> bool:
     if box.clickedButton() is recover:
         return window.restore_recovery(info)
     if box.clickedButton() is not None:       # "Supprimer la copie"
-        project_mod.clear_recovery()
+        project_mod.clear_recovery(path)
+        if not os.path.exists(path):
+            return offer_recovery(window)     # another window left one too
     return False                              # closed: decide next time
 
 

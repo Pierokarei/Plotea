@@ -2259,11 +2259,7 @@ def render(fig, spec: PlotSpec, df: pd.DataFrame) -> RenderInfo:
     fig.clear()
 
     if df is None or df.empty:
-        ax = fig.add_subplot(111)
-        ax.text(0.5, 0.5, tr("Aucune donnée"), ha="center", va="center",
-                transform=ax.transAxes, color="#999999")
-        ax.set_axis_off()
-        return info
+        return draw_into(fig.add_subplot(111), spec, df, info, theme)
 
     with mpl.rc_context(theme.rc()):
         ax = fig.add_subplot(111)
@@ -2509,7 +2505,14 @@ def draw_into(ax, spec: PlotSpec, df: pd.DataFrame,
     info = info if info is not None else RenderInfo()
     theme = theme or get_theme(spec.theme)
     if df is None or df.empty:
-        ax.text(0.5, 0.5, tr("Aucune donnée"), ha="center", va="center",
+        message = tr("Aucune donnée")
+        if df is None and spec.dataset:
+            # never another table in its place: that would be a figure of
+            # other data under the same title
+            message = tr("Table introuvable : « {name} »").format(
+                name=spec.dataset)
+            info.warnings.append(message)
+        ax.text(0.5, 0.5, message, ha="center", va="center",
                 transform=ax.transAxes, color="#999999")
         ax.set_axis_off()
         return info

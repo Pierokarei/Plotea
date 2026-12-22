@@ -13,6 +13,7 @@ from PyQt6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from ..core import diagnostics, safefile
 from ..i18n import tr
+from .widgets import may_replace
 
 APP_NAME = "Plotea"
 
@@ -43,7 +44,7 @@ def export_script(window):
         return
     if not path.lower().endswith(".py"):
         path += ".py"
-        if os.path.exists(path) and not _agreed(window, path):
+        if not may_replace(window, path):
             return                      # the dialog asked for another name
     stem = os.path.basename(path)[:-3]
     data_path = os.path.join(os.path.dirname(path), script.data_name(stem))
@@ -65,7 +66,7 @@ def export_script(window):
         return
     if not outcome.ok and not _wanted_anyway(window, outcome):
         return
-    if _differs(data_path, made.data) and not _agreed(window, data_path):
+    if _differs(data_path, made.data) and not may_replace(window, data_path):
         return
     try:
         safefile.write_atomic(data_path, _writer(made.data))
@@ -97,12 +98,6 @@ def _differs(path: str, content: bytes) -> bool:
             return handle.read() != content
     except OSError:
         return True
-
-
-def _agreed(window, path: str) -> bool:
-    return QMessageBox.question(window, APP_NAME, tr(
-        "« {name} » existe déjà. Le remplacer ?").format(
-            name=os.path.basename(path))) == QMessageBox.StandardButton.Yes
 
 
 def _wanted_anyway(window, outcome) -> bool:

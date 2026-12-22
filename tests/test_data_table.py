@@ -210,11 +210,14 @@ def test_pasting_text_into_a_number_column_does_not_lose_the_numbers(panel):
     assert frame.iat[2, 1] == 30.0
 
 
-def test_pasting_past_the_last_column_is_ignored(panel):
+def test_pasting_past_the_last_column_adds_the_missing_ones(panel):
+    """They used to be dropped, and nothing said so."""
     QApplication.clipboard().setText("1\t2\t3\t4")
     select(panel, [(0, 0)])
     panel.paste_clipboard()
-    assert len(panel.model.dataframe().columns) == 2, "des colonnes inventées"
+    frame = panel.model.dataframe()
+    assert list(frame.columns) == ["Temps", "Signal", "Col3", "Col4"]
+    assert list(frame.iloc[0]) == [1.0, 2.0, 3.0, 4.0]
 
 
 def test_pasting_nothing_changes_nothing(panel):

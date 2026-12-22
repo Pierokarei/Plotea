@@ -1,6 +1,9 @@
 """Spreadsheet panel: dataset list + editable table backed by a DataFrame."""
 from __future__ import annotations
 
+import csv
+import io
+import re
 import sys
 
 import numpy as np
@@ -24,6 +27,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from ..core import cells
 from ..core.dataset import Dataset
 from ..i18n import shortcuts, tr
 from .widgets import follow_sections, tag_icon
@@ -53,8 +57,10 @@ class DataFrameModel(QAbstractTableModel):
             return None
         value = self._df.iat[index.row(), index.column()]
         if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.EditRole):
-            if value is None or (isinstance(value, float) and np.isnan(value)):
+            if cells.is_blank(value):
                 return ""
+            if role == Qt.ItemDataRole.EditRole:
+                return cells.edit_text(value)       # every digit
             if isinstance(value, float):
                 return f"{value:g}"
             return str(value)
@@ -64,30 +70,17 @@ class DataFrameModel(QAbstractTableModel):
                            | Qt.AlignmentFlag.AlignVCenter)
             return int(Qt.AlignmentFlag.AlignLeft
                        | Qt.AlignmentFlag.AlignVCenter)
-        if role == Qt.ItemDataRole.ForegroundRole and (
-                value is None
-                or (isinstance(value, float) and np.isnan(value))):
+        if role == Qt.ItemDataRole.ForegroundRole and cells.is_blank(value):
             return QColor("#B0B7C0")
         return None
 
     def setData(self, index, value, role=Qt.ItemDataRole.EditRole) -> bool:
         if role != Qt.ItemDataRole.EditRole or not index.isValid():
             return False
+        if str(value) == self.data(index, role):
+            return True               # opened and left as it was
         self.aboutToChange.emit()
-        col = self._df.columns[index.column()]
-        text = str(value).strip().replace(",", ".")
-        if text == "":
-            new = np.nan
-        else:
-            try:
-                new = float(text)
-                if pd.api.types.is_numeric_dtype(self._df[col]) is False:
-                    new = text if not _column_is_numeric(self._df[col]) else new
-            except ValueError:
-                new = str(value)
-                if pd.api.types.is_numeric_dtype(self._df[col]):
-                    self._df[col] = self._df[col].astype(object)
-        self._df.iat[index.row(), index.column()] = new
+        cells.write(self._df, index.column(), [index.row()], [str(value)])
         self.dataChanged.emit(index, index)
         self.dataChangedExternally.emit()
         return True
@@ -147,8 +140,7 @@ class DataFrameModel(QAbstractTableModel):
         self.aboutToChange.emit()
         self.beginInsertRows(QModelIndex(), len(self._df),
                              len(self._df) + count - 1)
-        extra = pd.DataFrame({c: [np.nan] * count for c in self._df.columns})
-        self._df = pd.concat([self._df, extra], ignore_index=True)
+        self._df = _with_rows(self._df, count)
         self.endInsertRows()
         self.dataChangedExternally.emit()
 
@@ -181,17 +173,42 @@ class DataFrameModel(QAbstractTableModel):
         self.endResetModel()
         self.dataChangedExternally.emit()
 
-    def clear_cells(self, cells: list[tuple[int, int]]):
+    def clear_cells(self, where: list[tuple[int, int]]):
         self.aboutToChange.emit()
-        for r, c in cells:
-            self._df.iat[r, c] = np.nan
+        for column in sorted({c for _, c in where}):
+            rows = [r for r, c in where if c == column]
+            cells.write(self._df, column, rows, [""] * len(rows))
         self.beginResetModel()
         self.endResetModel()
         self.dataChangedExternally.emit()
 
 
-def _column_is_numeric(s: pd.Series) -> bool:
-    return pd.to_numeric(s, errors="coerce").notna().mean() > 0.8
+def _with_rows(df: pd.DataFrame, count: int) -> pd.DataFrame:
+    """The table with empty rows below, its columns keeping their type."""
+    return df.reset_index(drop=True).reindex(range(len(df) + count))
+
+
+def _pasted(text: str) -> list[list[str]]:
+    """The cells of a copied block, the empty ones and the empty lines
+    included: dropping one would move every value below it up a row."""
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    if text.endswith("\n"):
+        text = text[:-1]              # spreadsheets end every line
+    if re.search(r'(^|[\t\n])"', text):
+        # a cell holding a line break comes between quotes
+        try:
+            return [row or [""] for row in csv.reader(
+                io.StringIO(text, newline=""), delimiter="\t", strict=True)]
+        except csv.Error:
+            pass                      # a mere quote at the start of a cell
+    return [line.split("\t") for line in text.split("\n")]
+
+
+def _copied(value) -> str:
+    text = "" if cells.is_blank(value) else str(value)
+    if re.search(r'[\t\r\n]|^"', text):
+        return '"' + text.replace('"', '""') + '"'
+    return text
 
 
 class DataPanel(QWidget):
@@ -393,8 +410,7 @@ class DataPanel(QWidget):
         lines = []
         for r in rows:
             lines.append("\t".join(
-                "" if pd.isna(df.iat[r, c]) else str(df.iat[r, c])
-                for c in cols))
+                _copied(df.iat[r, c]) for c in cols))
         QApplication.clipboard().setText("\n".join(lines))
 
     def paste_clipboard(self):
@@ -403,35 +419,31 @@ class DataPanel(QWidget):
             return
         self.aboutToEdit.emit()
         sel = self.table.selectedIndexes()
-        r0 = sel[0].row() if sel else 0
-        c0 = sel[0].column() if sel else 0
+        r0 = min((i.row() for i in sel), default=0)
+        c0 = min((i.column() for i in sel), default=0)
         df = self.model.dataframe()
-        rows = [line.split("\t") for line in text.replace("\r", "").split("\n")
-                if line.strip()]
-        needed_rows = r0 + len(rows) - len(df)
-        if needed_rows > 0:
-            self.model.add_rows(needed_rows)
-            df = self.model.dataframe()
-        for dr, cells in enumerate(rows):
-            for dc, cell in enumerate(cells):
-                r, c = r0 + dr, c0 + dc
-                if c >= len(df.columns):
-                    continue
-                try:
-                    df.iat[r, c] = float(cell.replace(",", "."))
-                except ValueError:
-                    if cell.strip() == "":
-                        df.iat[r, c] = np.nan
-                    else:
-                        df[df.columns[c]] = df[df.columns[c]].astype(object)
-                        df.iat[r, c] = cell
+        rows = _pasted(text)
+        missing = r0 + len(rows) - len(df)
+        if missing > 0:
+            df = _with_rows(df, missing)
+        width = max(map(len, rows))
+        while c0 + width > len(df.columns):       # nothing is left out
+            n = len(df.columns) + 1
+            while f"Col{n}" in df.columns:
+                n += 1
+            df[f"Col{n}"] = np.nan
+        for dc in range(width):
+            filled = [(r0 + dr, row[dc]) for dr, row in enumerate(rows)
+                      if dc < len(row)]
+            cells.write(df, c0 + dc, [r for r, _ in filled],
+                        [cell for _, cell in filled])
         self.model.set_dataframe(df)
         self._on_model_edited()
 
     def _clear_selection(self):
-        cells = [(i.row(), i.column()) for i in self.table.selectedIndexes()]
-        if cells:
-            self.model.clear_cells(cells)
+        chosen = [(i.row(), i.column()) for i in self.table.selectedIndexes()]
+        if chosen:
+            self.model.clear_cells(chosen)
 
     # -- context menus ------------------------------------------------------
     def _header_menu(self, pos):
@@ -462,11 +474,16 @@ class DataPanel(QWidget):
                 return
             self.model.setHeaderData(col, Qt.Orientation.Horizontal, new)
         elif act is to_num:
+            column, lost = cells.to_numbers(df.iloc[:, col])
+            if lost and QMessageBox.question(
+                    self, tr("Plotea"),
+                    tr("Ces valeurs ne sont pas des nombres et seront "
+                       "effacées : {values}. Convertir quand même ?").format(
+                           values=cells.some(lost))) \
+                    != QMessageBox.StandardButton.Yes:
+                return
             self.aboutToEdit.emit()
-            name = df.columns[col]
-            df[name] = pd.to_numeric(
-                df[name].astype(str).str.replace(",", ".", regex=False),
-                errors="coerce")
+            df.isetitem(col, column)
             self.model.set_dataframe(df)
             self._on_model_edited()
         elif act is insert:
@@ -519,7 +536,8 @@ class DataPanel(QWidget):
             self.aboutToEdit.emit()
             first = str(ds.df.columns[0])
             turned = ds.df.set_index(ds.df.columns[0]).T.reset_index()
-            turned.columns = [first] + [str(c) for c in turned.columns[1:]]
+            turned.columns = cells.unique_names(
+                [first, *turned.columns[1:]])
             self.model.set_dataframe(turned)
             self._on_model_edited()
         elif act is a_del:

@@ -34,11 +34,11 @@ from ..core import export as export_mod
 from ..core import report, transforms
 from ..core.themes import MM
 from ..i18n import tr
-from .widgets import CheckList
+from .widgets import CheckList, may_replace
 
 SEPARATORS = {"Automatique": None, "Virgule ,": ",", "Point-virgule ;": ";",
               "Tabulation": "\t", "Barre |": "|", "Espaces": r"\s+"}
-ENCODINGS = ["utf-8", "latin-1", "cp1252", "utf-16"]
+ENCODINGS = ["", "utf-8", "latin-1", "cp1252", "utf-16"]
 
 
 class ImportDialog(QDialog):
@@ -61,9 +61,12 @@ class ImportDialog(QDialog):
         for label in SEPARATORS:
             self.cmb_sep.addItem(tr(label), label)
         self.cmb_dec = QComboBox()
-        self.cmb_dec.addItems([tr(". (point)"), tr(", (virgule)")])
+        for mark, label in (("", tr("Automatique")), (".", tr(". (point)")),
+                            (",", tr(", (virgule)"))):
+            self.cmb_dec.addItem(label, mark)
         self.cmb_enc = QComboBox()
-        self.cmb_enc.addItems(ENCODINGS)
+        for name in ENCODINGS:
+            self.cmb_enc.addItem(name or tr("Automatique"), name)
         self.spn_header = QSpinBox()
         self.spn_header.setRange(0, 50)
         self.chk_all_sheets = QCheckBox(tr("Importer toutes les feuilles"))
@@ -74,7 +77,7 @@ class ImportDialog(QDialog):
             except Exception as exc:
                 QMessageBox.warning(self, tr("Plotea"),
                                     tr("Lecture impossible : {error}").format(error=exc))
-        for w in (self.cmb_sep, self.cmb_dec, self.cmb_enc):
+        for w in (self.cmb_sep, self.cmb_enc):
             w.setEnabled(not self.is_excel)
         self.cmb_sheet.setEnabled(self.is_excel)
         self.chk_all_sheets.setEnabled(self.is_excel)
@@ -86,8 +89,9 @@ class ImportDialog(QDialog):
             form.addRow("", self.chk_all_sheets)
         else:
             form.addRow(tr("Séparateur"), self.cmb_sep)
-            form.addRow(tr("Décimale"), self.cmb_dec)
             form.addRow(tr("Encodage"), self.cmb_enc)
+        # numbers written as text are found in spreadsheets too
+        form.addRow(tr("Décimale"), self.cmb_dec)
         form.addRow(tr("Ligne d'en-tête"), self.spn_header)
 
         self.preview = QTableWidget()
@@ -96,6 +100,10 @@ class ImportDialog(QDialog):
             QHeaderView.ResizeMode.ResizeToContents)
         self.info = QLabel()
         self.info.setProperty("hint", True)
+        self.told = QLabel()          # what was not kept as written
+        self.told.setTextFormat(Qt.TextFormat.PlainText)
+        self.told.setWordWrap(True)
+        self.told.hide()
 
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok
@@ -111,6 +119,7 @@ class ImportDialog(QDialog):
         lay.addWidget(QLabel(tr("Aperçu")))
         lay.addWidget(self.preview, 1)
         lay.addWidget(self.info)
+        lay.addWidget(self.told)
         lay.addWidget(buttons)
 
         for w in (self.cmb_sheet, self.cmb_sep, self.cmb_dec, self.cmb_enc):
@@ -127,11 +136,12 @@ class ImportDialog(QDialog):
         return ds_mod.load_file(
             self.path, sheet=sheet,
             separator=SEPARATORS.get(self.cmb_sep.currentData()),
-            decimal="." if self.cmb_dec.currentIndex() == 0 else ",",
+            decimal=self.cmb_dec.currentData(),
             header_row=self.spn_header.value(),
-            encoding=self.cmb_enc.currentText())
+            encoding=self.cmb_enc.currentData())
 
     def refresh(self):
+        self.told.hide()
         try:
             self.datasets = self._load()
         except Exception as exc:
@@ -142,6 +152,8 @@ class ImportDialog(QDialog):
             return
         if not self.datasets:
             self.info.setText(tr("Aucune donnée trouvée."))
+            self.preview.setRowCount(0)
+            self.preview.setColumnCount(0)
             return
         df = self.datasets[0].df
         head = df.head(60)
@@ -160,6 +172,13 @@ class ImportDialog(QDialog):
                "({numeric} numériques)").format(
                 tables=len(self.datasets), rows=len(df),
                 cols=len(df.columns), numeric=numeric))
+        several = len(self.datasets) > 1
+        notes = [(f"{ds.sheet} - " if several else "") + line
+                 for ds in self.datasets for line in ds.notes.splitlines()]
+        if len(notes) > 6:
+            notes[6:] = ["..."]
+        self.told.setText("\n".join(notes))
+        self.told.setVisible(bool(notes))
 
 
 class ExportDialog(QDialog):
@@ -195,6 +214,7 @@ class ExportDialog(QDialog):
         self.chk_override = QCheckBox(tr("Redimensionner à l'export"))
 
         self.txt_path = QLineEdit(suggested_name)
+        self._asked = ""
         browse = QPushButton(tr("Parcourir..."))
         browse.clicked.connect(self._browse)
         path_row = QWidget()
@@ -265,10 +285,9 @@ class ExportDialog(QDialog):
         self.cmb_dpi.setEnabled(not vector)
         self.spn_w.setEnabled(self.chk_override.isChecked())
         self.spn_h.setEnabled(self.chk_override.isChecked())
-        ext = export_mod.FORMATS[fmt][0]
-        base = os.path.splitext(self.txt_path.text())[0]
-        if base:
-            self.txt_path.setText(base + ext)
+        path = self.txt_path.text().strip()
+        if path:
+            self.txt_path.setText(export_mod.final_path(path, fmt))
         if vector:
             self.lbl_result.setText(
                 tr("Vectoriel : texte éditable (Illustrator / Inkscape), "
@@ -289,12 +308,18 @@ class ExportDialog(QDialog):
             self, tr("Exporter la figure"), self.txt_path.text(),
             f"{fmt} (*{ext})")
         if path:
+            self._asked = path         # the system asked about this file
             self.txt_path.setText(path)
             self._sync()
 
     def _validate(self):
-        if not self.txt_path.text().strip():
+        path = self.txt_path.text().strip()
+        if not path:
             QMessageBox.warning(self, tr("Plotea"), tr("Choisissez un fichier."))
+            return
+        path = export_mod.final_path(path, self._format())
+        self.txt_path.setText(path)
+        if path != self._asked and not may_replace(self, path):
             return
         self.accept()
 

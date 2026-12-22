@@ -189,6 +189,7 @@ class _Writer:
 
     def __init__(self, spec: PlotSpec, df: pd.DataFrame, info, notes: list):
         self.spec, self.df, self.info, self.notes = spec, df, info, notes
+        self.fitted = "series"     # the points the curves are fitted to
         self.theme = get_theme(spec.theme)
         self.sizes = plotting._sizes(spec, self.theme)
         self.lines: list[str] = []
@@ -1248,11 +1249,19 @@ def _fits(w: _Writer) -> list[str]:
         for name, values in starts.items():      # rounding may step over one
             starts[name] = list(np.clip(values, low, high))
     weighted = f", power={power}" if power else ""
+    if model.positive_x and any(
+            (x <= 0).any() for x, _y in plotting.replicate_points(
+                w.df, spec).values()):
+        w.fitted = "fitted"
+        w.say(tr("Ce modèle n'a pas de valeur où X n'est pas positif : ces "
+                 "points restent sur la figure, hors de l'ajustement."))
+        w.add("fitted = {name: (x[x > 0], y[x > 0]) "
+              "for name, (x, y) in series.items()}")
     if power:
         w.say(tr("Chaque point est pondéré par 1/Y{power} de la courbe."
                  ).format(power="²" if power == 2 else ""))
     w.add("fits = {}", "for name, start in START.items():",
-          f"    fits[name] = fit({curve}, *series[name], start, SCALE{bounds}"
+          f"    fits[name] = fit({curve}, *{w.fitted}[name], start, SCALE{bounds}"
           f"{weighted})",
           '    results["R2", name] = fits[name]["r2"]',
           "    for i, parameter in enumerate(PARAMETERS):",
@@ -1292,7 +1301,7 @@ def _fits(w: _Writer) -> list[str]:
                       for p in names]
             begin.append([float(f"{v:.4g}") for v in values])
         w.add(_wrapped("start", begin),
-              f"f, df1, df2, p = shared_fit({curve}, series, fits, "
+              f"f, df1, df2, p = shared_fit({curve}, {w.fitted}, fits, "
               f"{shared!r}, start,",
               f"                              "
               f"{'BOUNDS' if bounds else '(-np.inf, np.inf)'}, "
@@ -1361,7 +1370,7 @@ def _unknowns(w: _Writer):
           "                                                 sort=False):",
           "    if name not in fits:", "        continue",
           '    y = part["y"].to_numpy()',
-          f"    found = read_back({curve}, fits[name], series[name][0], "
+          f"    found = read_back({curve}, fits[name], {w.fitted}[name][0], "
           f"y.mean(), y.size{weighted})",
           "    samples.append((name, found[0], y.mean()))",
           f"    value, low, high = ({result} for v in found)",
@@ -1463,8 +1472,13 @@ def _draw_curve_analyses(w: _Writer, notes: list[str]):
         pad = "0.08 * np.ptp(x)" if spec.fit_extrapolate else ""
         ends = (f"x.min() - {pad}, x.max() + {pad}" if pad
                 else "x.min(), x.max()")
+        if pad and any(found.x_fit[0] == found.x_range[0]
+                       for found in info.fits.values()):
+            # the extension would reach X <= 0, where there is no curve
+            ends = (f"x.min() - {pad} if x.min() > {pad} else x.min(), "
+                    f"x.max() + {pad}")
         w.add("for name, found in fits.items():",
-              "    x = series[name][0]",
+              f"    x = {w.fitted}[name][0]",
               f"    x = np.linspace({ends}, 200)",
               f'    y = {curve}(x, *found["params"])',
               "    ax.plot(x, y, color=COLORS[name], "

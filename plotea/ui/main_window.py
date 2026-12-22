@@ -65,7 +65,7 @@ from .session import SessionMemory
 from .stats_view import StatsPanel
 from .style import build_qss, palette_colors
 from .updates import Banner, UpdateNotifier
-from .widgets import refresh_icons, set_icon_color, tag_icon
+from .widgets import may_replace, refresh_icons, set_icon_color, tag_icon
 
 APP_NAME = "Plotea"
 VERSION = __version__
@@ -1653,6 +1653,8 @@ class MainWindow(QMainWindow):
             "html" in kind and not path.lower().endswith(".pdf"))
         if not path.lower().endswith((".html", ".htm") if web else ".pdf"):
             path += ".html" if web else ".pdf"
+            if not may_replace(self, path):
+                return
 
         QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
@@ -1697,12 +1699,9 @@ class MainWindow(QMainWindow):
         # the dialog hands back the text it showed; the export wants the key
         fmt = keys[shown.index(choice)] if choice in shown else choice
         current = self.tabbar.currentIndex()
-        written = []
-        used = set()
-        for i, item in enumerate(list(self.project.plots)
-                                 + list(self.project.panels)):
-            self.tabbar.setCurrentIndex(i)
-            self._render_now()
+        items = list(self.project.plots) + list(self.project.panels)
+        paths, used = [], set()
+        for i, item in enumerate(items):
             safe = "".join(c if c.isalnum() or c in " -_" else "_"
                            for c in item.name).strip() or f"figure{i + 1}"
             # "Figure 1/2" and "Figure 1_2" sanitise to the same file, and a
@@ -1713,8 +1712,22 @@ class MainWindow(QMainWindow):
                 stem = f"{safe} ({n})"
                 n += 1
             used.add(stem.lower())
+            paths.append(export_mod.final_path(os.path.join(folder, stem),
+                                               fmt))
+        there = [os.path.basename(p) for p in paths if os.path.exists(p)]
+        if there and QMessageBox.question(self, APP_NAME, tr(
+                "{count} fichier(s) de ce dossier seront remplacé(s) :\n"
+                "{names}\n\nContinuer ?").format(
+                    count=len(there), names="\n".join(
+                        there[:8] + ["..."] * (len(there) > 8)))) \
+                != QMessageBox.StandardButton.Yes:
+            return
+        written = []
+        for i, (item, path) in enumerate(zip(items, paths)):
+            self.tabbar.setCurrentIndex(i)
+            self._render_now()
             options = export_mod.ExportOptions(
-                os.path.join(folder, stem), fmt,
+                path, fmt,
                 dpi=export_mod.DEFAULT_DPI,
                 # a composite figure has no transparency setting of its own
                 transparent=getattr(item, "transparent_bg", False))

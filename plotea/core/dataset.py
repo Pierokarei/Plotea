@@ -4,30 +4,85 @@ from __future__ import annotations
 import csv
 import io
 import os
+import re
 from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
 
+from . import cells
 from .stats import t975
 
 CSV_EXT = {".csv", ".txt", ".tsv", ".tab", ".dat"}
 EXCEL_EXT = {".xlsx", ".xlsm", ".xls"}
 
 
+def detect_encoding(path: str) -> str:
+    """UTF-8 when the file is, else what Excel writes on a French Windows.
+
+    Not a guess that alters anything: a file that is not UTF-8 cannot be
+    read as such, and every accent of the others would be wrong.
+    """
+    with open(path, "rb") as fh:
+        data = fh.read()
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return "utf-16"
+    for encoding in ("utf-8-sig", "cp1252"):
+        try:
+            data.decode(encoding)
+            return encoding
+        except UnicodeDecodeError:
+            continue
+    return "latin-1"
+
+
+def _fields(lines: list[str], separator: str) -> list[list[str]]:
+    """The cells of each line that has any."""
+    if len(separator) == 1:
+        rows = csv.reader(lines, delimiter=separator)
+    else:
+        # "Dose A" stays one cell, as programs that write such files mean it
+        rows = ([a or b for a, b in re.findall(r'"([^"]*)"|(\S+)', line)]
+                if separator == r"\s+" else re.split(separator, line.strip())
+                for line in lines)
+    return [row for row in rows if any(cell.strip() for cell in row)]
+
+
+def separator_of(text: str) -> str:
+    """The separator under which most lines have the same number of cells."""
+    lines = text.splitlines()[:200]
+    best, best_share = ",", 0.0
+    for sep in ("\t", ";", "|", ","):
+        try:
+            sizes = [len(row) for row in _fields(lines, sep)]
+        except csv.Error:
+            continue
+        wide = [n for n in sizes if n > 1]
+        if not wide:
+            continue
+        usual = max(set(wide), key=wide.count)
+        share = wide.count(usual) / len(sizes)
+        if share > best_share + 1e-9:
+            best, best_share = sep, share
+    if best == ",":
+        rows = _fields(lines, ",")
+        # one column of French decimals: a name, then "1,5" on every line
+        if len(rows) > 1 and len(rows[0]) == 1 and all(
+                len(row) == 1 or (len(row) == 2 and re.fullmatch(
+                    r"\s*[<>≤≥~]?\s*[+-]?\d+", row[0]) and re.fullmatch(
+                    r"\d+([eE][+-]?\d+)?\s*", row[1])) for row in rows[1:]):
+            return ";"
+    return best
+
+
 def sniff_separator(path: str, encoding: str = "utf-8") -> str:
     """Guess the field separator of a delimited text file."""
     try:
         with open(path, "r", encoding=encoding, errors="replace") as fh:
-            sample = fh.read(8192)
+            return separator_of(fh.read(65536).rpartition("\n")[0]
+                                or fh.read())
     except OSError:
         return ","
-    try:
-        return csv.Sniffer().sniff(sample, delimiters=",;\t|").delimiter
-    except csv.Error:
-        counts = {sep: sample.count(sep) for sep in (",", ";", "\t", "|")}
-        best = max(counts, key=counts.get)
-        return best if counts[best] else ","
 
 
 @dataclass
@@ -62,82 +117,97 @@ class Dataset:
 # --------------------------------------------------------------------------
 # Import
 # --------------------------------------------------------------------------
-def _clean(df: pd.DataFrame) -> pd.DataFrame:
-    """Normalise column names, drop fully empty rows/columns, coerce numbers."""
-    df = df.dropna(axis=0, how="all").dropna(axis=1, how="all")
-    cols, seen = [], {}
-    for i, c in enumerate(df.columns):
-        name = str(c).strip()
-        if not name or name.lower().startswith("unnamed"):
-            name = f"Col{i + 1}"
-        if name in seen:
-            seen[name] += 1
-            name = f"{name}.{seen[name]}"
-        else:
-            seen[name] = 0
-        cols.append(name)
-    df.columns = cols
-    for c in df.columns:
-        # pandas >= 3 gives text columns a StringDtype, so test the opposite
-        if pd.api.types.is_numeric_dtype(df[c]):
+def _table(names: list, columns: list[list], decimal: str,
+           likely: str) -> tuple[pd.DataFrame, list[str]]:
+    """The table these cells make, without its empty rows and columns."""
+    count = max(map(len, columns), default=0)
+    kept_rows = [i for i in range(count)
+                 if not all(cells.is_blank(c[i]) for c in columns)]
+    named, notes = [], []
+    for name, column in zip(cells.unique_names(names), columns):
+        read, said = cells.read_column(name, [column[i] for i in kept_rows],
+                                       decimal, likely)
+        if len(read) and read.isna().all():
             continue
-        raw = df[c].astype("string").str.strip()
-        non_null = int(raw.notna().sum())
-        if not non_null:
-            continue
-        # only adopt the numeric view when it loses (almost) nothing
-        direct = pd.to_numeric(raw, errors="coerce")
-        if direct.notna().sum() >= 0.95 * non_null:
-            df[c] = direct
-            continue
-        # comma decimals ("12,5"), but only when no dot could mean thousands
-        if raw.str.contains(".", regex=False).any():
-            continue
-        swapped = pd.to_numeric(raw.str.replace(",", ".", regex=False),
-                                errors="coerce")
-        if swapped.notna().sum() >= 0.95 * non_null:
-            df[c] = swapped
-    return df.reset_index(drop=True)
+        named.append((name, read))
+        notes += said
+    return pd.DataFrame(dict(named)), notes
+
+
+def _read_text(path: str, separator: str | None, header_row: int,
+               encoding: str) -> tuple[list, list[list], str]:
+    """(names, columns, separator) of a delimited file, every cell as it is
+    written.
+
+    A line may hold one cell more than the names: the row names R writes,
+    or a separator at the end of each line. pandas took the first column
+    for an index and dropped it without a word.
+    """
+    with open(path, "r", encoding=encoding, newline="") as fh:
+        text = fh.read()
+    separator = separator or separator_of(text)
+    rows = _fields(io.StringIO(text, newline="") if len(separator) == 1
+                   else text.splitlines(), separator)
+    if len(rows) <= header_row:
+        return [], [], separator
+    names, body = list(rows[header_row]), rows[header_row + 1:]
+    width = max(map(len, body), default=0)
+    while width > len(names) and not any(
+            row[width - 1].strip() for row in body if len(row) >= width):
+        width -= 1
+    if width == len(names) + 1 and all(n.strip() for n in names) \
+            and all(len(row) >= width for row in body):
+        names.insert(0, "")
+    width = max(width, len(names))
+    names += [""] * (width - len(names))
+    return names, [[row[i] if i < len(row) else "" for row in body]
+                   for i in range(width)], separator
 
 
 def load_file(path: str, sheet: str | int | None = None,
-              separator: str | None = None, decimal: str = ".",
-              header_row: int = 0, encoding: str = "utf-8") -> list[Dataset]:
-    """Load a CSV/TSV/Excel file into one Dataset per sheet."""
+              separator: str | None = None, decimal: str = "",
+              header_row: int = 0, encoding: str = "") -> list[Dataset]:
+    """Load a CSV/TSV/Excel file into one Dataset per sheet.
+
+    `decimal` and `encoding` are found when they are not given. What could
+    not be kept as written is told in the notes of each table.
+    """
     ext = os.path.splitext(path)[1].lower()
     base = os.path.splitext(os.path.basename(path))[0]
 
-    if ext in EXCEL_EXT:
-        book = pd.read_excel(path, sheet_name=sheet, header=header_row)
-        if isinstance(book, dict):
-            return [Dataset(f"{base}:{k}", _clean(v), path, str(k))
-                    for k, v in book.items() if not v.dropna(how="all").empty]
-        return [Dataset(base, _clean(book), path, str(sheet or ""))]
+    def made(name, names, columns, sheet_name="", likely=","):
+        df, notes = _table(names, columns, decimal, likely)
+        return Dataset(name, df, path, sheet_name, "\n".join(notes))
 
-    sep = separator or sniff_separator(path, encoding)
-    df = pd.read_csv(path, sep=sep, decimal=decimal, header=header_row,
-                     encoding=encoding, engine="python", skip_blank_lines=True)
-    return [Dataset(base, _clean(df), path)]
+    if ext in EXCEL_EXT:
+        # as the cells are: pandas would take a group called NA for a hole
+        book = pd.read_excel(path, sheet_name=sheet, header=header_row,
+                             dtype=object, keep_default_na=False,
+                             na_values=[""])
+
+        def of_sheet(name, frame, sheet_name):
+            names = ["" if str(c).startswith("Unnamed:") else c
+                     for c in frame.columns]
+            return made(name, names, [frame.iloc[:, i].tolist()
+                                      for i in range(frame.shape[1])],
+                        sheet_name)
+        if isinstance(book, dict):
+            return [of_sheet(f"{base}:{k}", v, str(k))
+                    for k, v in book.items() if not v.dropna(how="all").empty]
+        return [of_sheet(base, book, str(sheet or ""))]
+
+    names, columns, used = _read_text(path, separator, header_row,
+                                      encoding or detect_encoding(path))
+    if not names:
+        return []
+    # where commas separate the cells, a comma in a number is no decimal
+    return [made(base, names, columns, likely="." if used == "," else ",")]
 
 
 def list_sheets(path: str) -> list[str]:
     if os.path.splitext(path)[1].lower() in EXCEL_EXT:
         return pd.ExcelFile(path).sheet_names
     return []
-
-
-def from_clipboard_text(text: str, name: str = "Collage") -> Dataset:
-    """Build a Dataset from tab/semicolon separated text (Excel paste)."""
-    sep = "\t" if "\t" in text.splitlines()[0] else sniff_text(text)
-    df = pd.read_csv(io.StringIO(text), sep=sep, engine="python")
-    return Dataset(name, _clean(df))
-
-
-def sniff_text(text: str) -> str:
-    try:
-        return csv.Sniffer().sniff(text[:4096], delimiters=",;\t|").delimiter
-    except csv.Error:
-        return ","
 
 
 def empty_dataset(name: str = "Table 1", rows: int = 12,

@@ -1,6 +1,8 @@
 """Reusable widgets: vector icons, collapsible sections, colour picker, etc."""
 from __future__ import annotations
 
+import os
+
 from PyQt6.QtCore import (
     QEvent,
     QObject,
@@ -32,6 +34,7 @@ from PyQt6.QtWidgets import (
     QLabel,
     QListWidget,
     QListWidgetItem,
+    QMessageBox,
     QPushButton,
     QSizePolicy,
     QToolButton,
@@ -41,6 +44,14 @@ from PyQt6.QtWidgets import (
 )
 
 from ..i18n import tr
+
+
+def may_replace(parent, path: str) -> bool:
+    """Ask before writing over a file the save dialog did not ask about."""
+    return not os.path.exists(path) or QMessageBox.question(
+        parent, tr("Plotea"),
+        tr("« {name} » existe déjà. Le remplacer ?").format(
+            name=os.path.basename(path))) == QMessageBox.StandardButton.Yes
 
 
 # --------------------------------------------------------------------------

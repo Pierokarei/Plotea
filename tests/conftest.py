@@ -6,8 +6,11 @@ before anything touches a figure.
 """
 from __future__ import annotations
 
+import atexit
 import os
+import shutil
 import sys
+import tempfile
 
 import matplotlib
 
@@ -26,8 +29,10 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 # The suite checks French texts; the CI runners speak English, and the
 # language would otherwise follow theirs.
 os.environ["PLOTEA_LANG"] = "fr"
-os.environ["PLOTEA_CONFIG_DIR"] = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), "_out", "config")
+# One folder per run: two of them at once saw each other's copies.
+_config = tempfile.mkdtemp(prefix="plotea-tests-")
+atexit.register(shutil.rmtree, _config, ignore_errors=True)
+os.environ["PLOTEA_CONFIG_DIR"] = _config
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_out")
 os.makedirs(OUT, exist_ok=True)

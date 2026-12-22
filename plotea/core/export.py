@@ -7,6 +7,8 @@ from dataclasses import dataclass
 import matplotlib as mpl
 from matplotlib.figure import Figure
 
+from . import safefile
+
 #: label -> (extension, matplotlib format, vector?)
 FORMATS = {
     "SVG (vectoriel, éditable)": (".svg", "svg", True),
@@ -39,14 +41,6 @@ def filter_string() -> str:
     return ";;".join(parts)
 
 
-def format_from_path(path: str) -> str:
-    ext = os.path.splitext(path)[1].lower()
-    for label, (e, _, _) in FORMATS.items():
-        if e == ext:
-            return label
-    return "PNG (raster)"
-
-
 def is_vector(fmt: str) -> bool:
     return FORMATS.get(fmt, (".png", "png", False))[2]
 
@@ -59,12 +53,24 @@ EDITABLE_TEXT = {"svg.fonttype": "none", "pdf.fonttype": 42,
                  "ps.fonttype": 42}
 
 
+def final_path(path: str, fmt: str) -> str:
+    """The file an export writes: `path` with the extension of its format.
+
+    Only the extension of another format is replaced: "Fig 1.2" is a name,
+    and cutting it at the dot wrote "Fig 1.png" over another figure.
+    """
+    ext = FORMATS.get(fmt, (".png", "png", False))[0]
+    if path.lower().endswith(ext):
+        return path
+    stem, given = os.path.splitext(path)
+    known = {e for e, _, _ in FORMATS.values()} | {".jpeg", ".tif"}
+    return (stem if given.lower() in known else path) + ext
+
+
 def save_figure(fig: Figure, options: ExportOptions) -> str:
     """Write `fig` to disk, returning the final path."""
-    ext, mpl_fmt, vector = FORMATS.get(options.fmt, (".png", "png", False))
-    path = options.path
-    if not path.lower().endswith(ext):
-        path = os.path.splitext(path)[0] + ext
+    _ext, mpl_fmt, vector = FORMATS.get(options.fmt, (".png", "png", False))
+    path = final_path(options.path, options.fmt)
 
     original_size = fig.get_size_inches().copy()
     if options.width_mm and options.height_mm:
@@ -85,24 +91,11 @@ def save_figure(fig: Figure, options: ExportOptions) -> str:
 
     try:
         with mpl.rc_context(EDITABLE_TEXT):
-            fig.savefig(path, **kwargs)
+            safefile.write_atomic(
+                path, lambda partial: fig.savefig(partial, **kwargs))
     finally:
         fig.set_size_inches(original_size)
     return path
-
-
-def export_batch(figures: dict[str, Figure], folder: str, fmt: str,
-                 dpi: int = DEFAULT_DPI, transparent: bool = False
-                 ) -> list[str]:
-    """Export several named figures into `folder`."""
-    os.makedirs(folder, exist_ok=True)
-    written = []
-    for name, fig in figures.items():
-        safe = "".join(c if c.isalnum() or c in " -_." else "_"
-                       for c in name).strip() or "figure"
-        opts = ExportOptions(os.path.join(folder, safe), fmt, dpi, transparent)
-        written.append(save_figure(fig, opts))
-    return written
 
 
 def figure_to_png_bytes(fig: Figure, dpi: int = 300,

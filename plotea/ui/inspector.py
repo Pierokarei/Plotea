@@ -230,6 +230,8 @@ class Inspector(QWidget):
         self.cmb_dataset.addItems(datasets)
         if spec.dataset in datasets:
             self.cmb_dataset.setCurrentText(spec.dataset)
+        elif spec.dataset:            # gone: showing another would be a lie
+            self.cmb_dataset.setCurrentIndex(-1)
         self.cmb_dataset.blockSignals(False)
 
         bound = {id(widget): attr for widget, attr, _ in self._bindings}

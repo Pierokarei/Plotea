@@ -344,6 +344,9 @@ def build(project, plots: list[PlotSpec], composites: list = (),
     for spec in plots:
         ds = project.get_dataset(spec.dataset)
         if ds is None:
+            parts.append(f'<h2>{escape(spec.name)}</h2><p class="warn">'
+                         + escape(tr("Table introuvable : « {name} »").format(
+                             name=spec.dataset)) + "</p>")
             continue
         number += 1
         parts.append(_plot(spec, ds, number, out))

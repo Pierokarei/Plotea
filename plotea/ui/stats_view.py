@@ -27,9 +27,10 @@ from PyQt6.QtWidgets import (
 )
 
 from .. import i18n
-from ..core import results
+from ..core import results, safefile
 from ..core.methods import methods_text
 from ..i18n import tr
+from .widgets import may_replace
 
 
 def _table() -> QTableWidget:
@@ -383,5 +384,11 @@ class StatsPanel(QWidget):
         path, _ = QFileDialog.getSaveFileName(
             self, tr("Exporter les statistiques"), "statistiques.csv",
             tr("CSV (*.csv)"))
+        if path and not path.lower().endswith(".csv"):
+            path += ".csv"
+            if not may_replace(self, path):
+                return
         if path:
-            pd.DataFrame(results.display_rows(rows)).to_csv(path, index=False)
+            safefile.write_text(path, pd.DataFrame(
+                results.display_rows(rows)).to_csv(
+                    index=False, lineterminator="\n"))

@@ -45,11 +45,11 @@ def _exp_decay(x, a, k, plateau):
 
 
 def _log(x, a, b):
-    return a * np.log(np.clip(x, 1e-12, None)) + b
+    return a * np.log(x) + b
 
 
 def _power(x, a, b):
-    return a * np.power(np.clip(x, 1e-12, None), b)
+    return a * np.power(x, b)
 
 
 def _mm(x, vmax, km):
@@ -127,6 +127,8 @@ class Model:
     #: what each parameter is measured in: (power of the X unit, of the Y
     #: unit). An EC50 is an X (1, 0), a plateau a Y (0, 1), a rate 1/X.
     units: tuple = ()
+    #: a logarithm, or a power that may be negative, has no value at X <= 0
+    positive_x: bool = False
 
     @property
     def bounded(self) -> bool:
@@ -305,11 +307,13 @@ MODELS: dict[str, Model] = {
     "log": Model(
         "log", "Logarithmique (y = a ln x + b)", _log, ["a", "b"],
         lambda x, y: [1.0, float(np.mean(y))],
-        "y = {a:.4g} ln(x) + {b:.4g}", units=((0, 1), (0, 1))),
+        "y = {a:.4g} ln(x) + {b:.4g}", units=((0, 1), (0, 1)),
+        positive_x=True),
     "power": Model(
         "power", "Puissance (y = a x^b)", _power, ["a", "b"],
         lambda x, y: [float(np.mean(np.abs(y)) or 1.0), 1.0],
-        "y = {a:.4g} x^{b:.4g}", units=((0, 1), (0, 0))),
+        "y = {a:.4g} x^{b:.4g}", units=((0, 1), (0, 0)),
+        positive_x=True),
     "michaelis": Model(
         "michaelis", "Michaelis-Menten", _mm, ["Vmax", "Km"],
         lambda x, y: [float(np.max(y)), float(np.median(x) or 1.0)],
@@ -575,16 +579,15 @@ def fit(x, y, model_name: str, n_points: int = 200,
     model = MODELS.get(FIT_MODEL.normalise(model_name))
     if model is None or model.func is None:
         return None
-    x = np.asarray(x, dtype=float)
-    y = np.asarray(y, dtype=float)
-    mask = np.isfinite(x) & np.isfinite(y)
-    x, y = _canonical(x[mask], y[mask])
+    x, y, left_out = _points(x, y, model)
     n_par = len(model.params)
     if x.size <= n_par:
         return FitResult(model_name, {}, {}, float("nan"), float("nan"),
                          float("nan"), int(x.size), "", np.array([]),
                          np.array([]), ok=False,
-                         message=tr("Pas assez de points pour ce modèle."))
+                         message=" ".join(filter(None, (
+                             tr("Pas assez de points pour ce modèle."),
+                             _said(left_out)))))
     if not HAVE_SCIPY:
         return FitResult(model_name, {}, {}, float("nan"), float("nan"),
                          float("nan"), int(x.size), "", np.array([]),
@@ -616,7 +619,10 @@ def fit(x, y, model_name: str, n_points: int = 200,
 
     span = x.max() - x.min()
     pad = 0.08 * span if extrapolate else 0.0
-    xf = np.linspace(x.min() - pad, x.max() + pad, n_points)
+    start = x.min() - pad
+    if model.positive_x and start <= 0:
+        start = x.min()
+    xf = np.linspace(start, x.max() + pad, n_points)
     yf = model.func(xf, *popt)
 
     ci_low = ci_high = None
@@ -655,7 +661,7 @@ def fit(x, y, model_name: str, n_points: int = 200,
         elif perr[0] > 0:
             extra["p (pente)"] = float(2 * sps.t.sf(abs(popt[0] / perr[0]),
                                                     dof))
-    note = ""
+    note = _said(left_out)
     if "S" in params and not 1.01 * S_LOW < params["S"] < 0.99 * S_HIGH:
         note = tr("Asymétrie S en limite de recherche : ces points ne la "
                   "déterminent pas. Un modèle 4PL suffit sans doute, et les "
@@ -830,11 +836,25 @@ class FitComparison:
         return self.ok and self.p < 0.05
 
 
-def _points(x, y):
+def _points(x, y, model: Model):
+    """The points this model can be fitted to, and how many it cannot: X at
+    zero or below, where a logarithm has no value. Replaced by 1e-12, they
+    used to bend the whole curve without a word."""
     x = np.asarray(x, dtype=float)
     y = np.asarray(y, dtype=float)
     keep = np.isfinite(x) & np.isfinite(y)
-    return _canonical(x[keep], y[keep])
+    measured = int(keep.sum())
+    if model.positive_x:
+        keep &= x > 0
+    return *_canonical(x[keep], y[keep]), measured - int(keep.sum())
+
+
+def _said(left_out: int) -> str:
+    if not left_out:
+        return ""
+    return tr("{count} point(s) où X n'est pas positif, laissé(s) hors de "
+              "l'ajustement : ce modèle n'y a pas de valeur.").format(
+                  count=left_out)
 
 
 def _free_fit(model: Model, x, y, weight: str = "none"):
@@ -866,7 +886,7 @@ def compare_fits(series: dict, model_name: str, shared: str,
         result.message = tr("Paramètre « {name} » inconnu pour ce modèle."
                             ).format(name=shared)
         return result
-    data = {label: _points(*xy) for label, xy in series.items()}
+    data = {label: _points(*xy, model)[:2] for label, xy in series.items()}
     data = {label: xy for label, xy in data.items() if xy[0].size}
     if len(data) < 2:
         result.message = tr("Comparer des courbes demande au moins deux "
