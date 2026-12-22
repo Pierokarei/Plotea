@@ -86,6 +86,7 @@ class Inspector(QWidget):
     plotTypeChanged = pyqtSignal(str)
     summaryAsked = pyqtSignal()          # "means already computed" ticked
     aucTableRequested = pyqtSignal()
+    designAsked = pyqtSignal()          # "which analysis?" clicked
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -955,6 +956,12 @@ class Inspector(QWidget):
         self.chk_stats = self._bind(
             QCheckBox(tr("Comparaisons et annotations")), "stats_enabled")
         sec.add_widget(self.chk_stats)
+        self.btn_design = QPushButton(tr("Quelle analyse choisir ?"))
+        self.btn_design.setToolTip(tr(
+            "Quelques questions sur l'expérience, puis l'analyse qui "
+            "convient, expliquée"))
+        self.btn_design.clicked.connect(self.designAsked)
+        sec.add_widget(self.btn_design)
         # what the recommended test is chosen from: said, not guessed
         self.cmb_design = self._bind(QComboBox(), "design")
         self.fill(self.cmb_design, enums.DESIGN)
@@ -1134,6 +1141,7 @@ class Inspector(QWidget):
         for widget in (self.cmb_test, self.cmb_mode, self.cmb_control,
                        self.cmb_format, self.chk_hide_ns, self.spn_gap):
             widget.setEnabled(not surv)
+        self.btn_design.setVisible(cat)
         # the design matters to groups compared; a before-after plot says it
         # by itself
         for widget, shown in (

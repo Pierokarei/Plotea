@@ -91,7 +91,9 @@ The **“Recommended test”** choice follows from the
 independent groups, a Welch ANOVA followed by Games-Howell beyond that,
 paired t for two conditions on the same subjects. Until the design is
 specified, or when it has several factors or several times, no test is
-run: Plotea asks for it. The “Comparisons” tab explains the choice;
+run: Plotea asks for it. The **“Which analysis to choose?”** button then asks
+a few questions and sets up the suitable analysis, with one or two factors,
+repeated or not. The “Comparisons” tab explains the choice;
 nonparametric tests are chosen explicitly.
 
 What Prism does not have: the **“Methods”** tab writes the paragraph to

@@ -2532,8 +2532,9 @@ def recommend(spec: PlotSpec, groups: dict, two_factor: bool) -> dict:
     if two_factor:
         return advice(None, tr("Aucun test recommandé automatiquement"), tr(
             "Deux facteurs croisés : le test dépend de la question posée. "
-            "Choisissez-le dans la section Statistiques ; l'onglet ANOVA 2 "
-            "facteurs donne l'effet de chaque facteur."))
+            "Laissez-vous guider par « Quelle analyse choisir ? », dans la "
+            "section Statistiques, ou choisissez-le vous-même ; l'onglet "
+            "ANOVA 2 facteurs donne l'effet de chaque facteur."))
     if design not in ("independent", "paired"):
         return advice(None, tr("Précisez le plan expérimental"), tr(
             "Les groupes sont-ils indépendants, ou s'agit-il des mêmes "
@@ -2552,8 +2553,9 @@ def recommend(spec: PlotSpec, groups: dict, two_factor: bool) -> dict:
                 "différences à zéro."))
         return advice(None, tr("Aucun test recommandé automatiquement"), tr(
             "Plusieurs temps ou conditions mesurés sur les mêmes sujets : "
-            "le test dépend de la question posée. Choisissez-le dans la "
-            "section Statistiques, par exemple l'ANOVA à mesures "
+            "le test dépend de la question posée. Laissez-vous guider par « "
+            "Quelle analyse choisir ? », dans la section Statistiques, ou "
+            "choisissez-le vous-même, par exemple l'ANOVA à mesures "
             "répétées, ou le modèle mixte s'il manque des mesures."))
     if k == 2:
         return advice("welch", tr("Test recommandé : Welch"), tr(

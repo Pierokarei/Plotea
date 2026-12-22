@@ -271,6 +271,22 @@ Pour des courbes avec des écarts-types déjà calculés, cochez les colonnes
 correspondantes dans **Colonnes d'erreur**, dans le même ordre que les
 séries Y.
 
+### Quelle analyse choisir ?
+
+Vous savez ce que vous avez fait, pas toujours quel test y correspond. Le
+bouton **Quelle analyse choisir ?** (section Statistiques, ou menu
+Graphique) pose quelques questions : quels facteurs avez-vous étudiés, les
+mêmes sujets se retrouvent-ils d'un niveau à l'autre, la mesure est-elle une
+quantité ou un score ? Plotea propose alors l'analyse, dit pourquoi, et la
+met en place : ANOVA à deux facteurs, à mesures répétées, modèle mixte s'il
+manque des mesures, tests de rangs pour des scores…
+
+La réponse vient du plan de l'expérience, jamais de l'allure des données. La
+table sert à compter et à prévenir : sujets incomplets, effectifs trop
+petits, puits ou coupes d'un même animal comptés comme plusieurs (leur
+moyenne est alors utilisée, dans une table à part). Tout s'annule
+avec Ctrl+Z.
+
 ### Tests appariés
 
 Le graphique **Avant/après** montre ce qu'un graphique en barres de deux
@@ -578,8 +594,8 @@ publié) et le test qui vérifie que Plotea la calcule correctement.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # série rapide, sans fenêtre : 929 tests, ~1 min 30
-pytest                      # 1250 tests, environ 8 minutes
+pytest -m "not gui"         # série rapide, sans fenêtre : 1000 tests, ~1 min 30
+pytest                      # 1324 tests, environ 8 minutes
 pytest tests/test_anova.py  # une seule suite
 pytest -k paired            # un seul sujet (les tests appariés)
 ```
@@ -596,6 +612,7 @@ avant chaque commit, et la CI lance toujours la suite complète.
 | `test_contingency.py` | Fisher, khi², odds ratio et risque relatif, vérifiés sur des résultats publiés |
 | `test_layout.py` | noms de groupes sans chevauchement, police du journal et texte éditable dans les fichiers exportés |
 | `test_performance.py` | rien n'est calculé ni réécrit deux fois, et la moindre valeur changée l'est toujours ; enregistrement interrompu sans perte |
+| `test_design.py` | choix guidé de l'analyse : chaque plan mène au test attendu et le lance vraiment ; réplicats d'un même sujet, réponses manquantes |
 | `test_mixed.py` | modèle mixte : résultats publiés de R (pbkrtest, nlme), égalité avec l'ANOVA quand rien ne manque, fausses alertes et biais simulés |
 | `test_ranks.py` | Friedman et Spearman : p exact contre le dénombrement complet et les tables de 1937, corrections de Šidák |
 | `test_multiple.py` | tests t multiples : chaque ligne contre SciPy, fausses découvertes simulées, volcan, 20 000 lignes |

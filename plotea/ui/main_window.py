@@ -226,6 +226,7 @@ class MainWindow(QMainWindow):
         self.inspector.plotTypeChanged.connect(self._on_plot_type_changed)
         self.inspector.summaryAsked.connect(self._on_summary_asked)
         self.inspector.aucTableRequested.connect(self.compare_aucs)
+        self.inspector.designAsked.connect(self.choose_analysis)
         self.panel_editor = PanelEditor()
         self.panel_editor.changed.connect(
             lambda: self._begin_edit("Figure composite"))
@@ -337,6 +338,10 @@ class MainWindow(QMainWindow):
         self.a_del_plot = self._act(tr("Supprimer le graphique"),
                                     self.delete_plot, None, "trash")
 
+        self.a_design = self._act(
+            tr("Quelle analyse choisir ?..."), self.choose_analysis, None,
+            None, tr("Quelques questions sur l'expérience, puis l'analyse "
+                     "qui convient, expliquée"))
         self.a_transform = self._act(tr("Transformer les données..."),
                                      self.transform_data, "Ctrl+M", "fit",
                                      tr("Normaliser, % du contrôle, log..."))
@@ -409,6 +414,8 @@ class MainWindow(QMainWindow):
         m_plot.addAction(self.a_new_panel)
         m_plot.addAction(self.a_dup_plot)
         m_plot.addAction(self.a_rename_plot)
+        m_plot.addSeparator()
+        m_plot.addAction(self.a_design)
         m_plot.addSeparator()
         m_plot.addAction(self.a_del_plot)
 
@@ -1263,6 +1270,52 @@ class MainWindow(QMainWindow):
                 spec.dataset)))
         self._sync_tabs(self.project.plots.index(bars))
         self._record("Comparer les aires", before)
+
+    def choose_analysis(self):
+        """From the design of the experiment to the analysis it calls for.
+
+        The plot on screen is changed when it already compares groups of
+        this table; otherwise - curves, another table, a table of one value
+        per subject to create first - the analysis gets a plot of its own.
+        """
+        from ..core import design
+        from ..core.dataset import Dataset
+        from .design_dialog import DesignDialog
+
+        shown = self.current_spec()
+        ds = self.project.get_dataset(shown.dataset) if shown else None
+        ds = ds or self.data_panel.current_dataset()
+        if ds is None or ds.df.empty:
+            self.statusBar().showMessage(
+                tr("Importez d'abord un tableau de données."), 5000)
+            return
+        reuse = (shown is not None and shown.dataset == ds.name
+                 and shown.is_categorical and not shown.uses_summary)
+        dialog = DesignDialog(ds, shown if reuse else None, self)
+        if dialog.exec() != DesignDialog.DialogCode.Accepted:
+            return
+        plan = dialog.plan
+        before = self._capture()
+        table = ds
+        if plan.table is not None:
+            table = self.project.add_dataset(Dataset(
+                plan.table_name.format(name=ds.name), plan.table, ds.source,
+                ds.sheet, tr("Dérivée de {name}").format(name=ds.name)))
+        if reuse and table is ds:
+            design.apply(shown, plan)
+            self._sync_inspector()
+            self.schedule_render()
+        else:
+            spec = self.project.add_plot(PlotSpec(
+                name=plan.title, dataset=table.name,
+                theme=shown.theme if shown else "Nature"))
+            design.apply(spec, plan)
+            self.data_panel.set_datasets(self.project.datasets,
+                                         self.project.datasets.index(table))
+            self._sync_tabs(self.project.plots.index(spec))
+        self._record("Choix de l'analyse", before)
+        self.statusBar().showMessage(
+            tr("Analyse en place : {title}").format(title=plan.title), 6000)
 
     def new_panel(self):
         before = self._capture()

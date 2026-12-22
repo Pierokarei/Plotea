@@ -255,6 +255,21 @@ Dunnett give the same P values as with the measurements. Rank tests, paired
 tests, normality and outliers need the measurements: Plotea says so instead
 of computing them. Example "Published summaries (mean, SD, n)".
 
+### Which analysis to choose?
+
+You know what you did, not always which test goes with it. The **Which
+analysis to choose?** button (Statistics section, or Plot menu) asks a few
+questions: which factors did you study, are the same subjects found from one
+level to the next, is the measurement a quantity or a score? Plotea then
+suggests the analysis, says why, and sets it up: two-way ANOVA, repeated
+measures, mixed model when measurements are missing, rank tests for scores…
+
+The answer comes from the design of the experiment, never from the look of
+the data. The table serves to count and to warn: incomplete subjects, groups
+that are too small, wells or sections of one animal counted as several
+(their mean is then used, in a table of its own). Everything can be undone
+with Ctrl+Z.
+
 ### Paired tests
 
 The **Before-after** plot shows what a bar chart of two means hides: a
@@ -556,8 +571,8 @@ dataset) and the test that checks Plotea computes it correctly.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # quick run, no window: 929 tests, ~1 min 30
-pytest                      # 1250 tests, about 8 minutes
+pytest -m "not gui"         # quick run, no window: 1000 tests, ~1 min 30
+pytest                      # 1324 tests, about 8 minutes
 pytest tests/test_anova.py  # a single suite
 pytest -k paired            # a single topic (paired tests)
 ```
@@ -574,6 +589,7 @@ commit, and the CI always runs the whole suite.
 | `test_contingency.py` | Fisher, chi-square, odds ratio and relative risk, checked against published results |
 | `test_layout.py` | group names that never overlap, the journal's font and editable text in exported files |
 | `test_performance.py` | nothing is computed or written twice, and the least changed value always is; a save stopped without loss |
+| `test_design.py` | guided choice of an analysis: each design leads to the expected test and really runs it; replicates of one subject, missing answers |
 | `test_mixed.py` | mixed model: published R results (pbkrtest, nlme), equality with the ANOVA when nothing is missing, simulated false alarms and bias |
 | `test_ranks.py` | Friedman and Spearman: exact p against full enumeration and the 1937 tables, Šidák corrections |
 | `test_multiple.py` | multiple t tests: each row against SciPy, simulated false discoveries, volcano, 20,000 rows |

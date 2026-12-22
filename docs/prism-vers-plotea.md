@@ -96,7 +96,9 @@ que vous déclarez, jamais d'un test de normalité : t de Welch pour deux
 groupes indépendants, ANOVA de Welch suivie de Games-Howell au-delà, t
 apparié pour deux conditions sur les mêmes sujets. Tant que le plan n'est
 pas précisé, ou s'il compte plusieurs facteurs ou plusieurs temps, aucun
-test n'est lancé : Plotea le demande. L'onglet « Comparaisons » explique le
+test n'est lancé : Plotea le demande. Le bouton **« Quelle analyse choisir ? »**
+pose alors quelques questions et met en place l'analyse qui convient, à un
+ou deux facteurs, répétés ou non. L'onglet « Comparaisons » explique le
 choix ; les tests non paramétriques se choisissent explicitement.
 
 Ce que Prism n'a pas : l'onglet **« Méthodes »** rédige le paragraphe à
