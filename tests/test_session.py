@@ -14,13 +14,18 @@ def test_the_tests_never_touch_the_real_preferences(closer, monkeypatch,
     """setDefaultFormat and setPath do not apply to QSettings("Plotea",
     "Plotea"): the suite used to rewrite the installed Plotea's layout,
     in the registry on Windows and in its .plist on macOS."""
+    def inside(settings, folder) -> bool:
+        # Qt writes "/" on Windows too, where the folder has "\\"
+        return os.path.dirname(os.path.normpath(
+            settings.fileName())) == os.path.normpath(folder)
+
     real = QSettings("Plotea", "Plotea").fileName()
     win = MainWindow()
     assert win.settings.fileName() != real
-    assert os.environ["PLOTEA_CONFIG_DIR"] in win.settings.fileName()
+    assert inside(win.settings, os.environ["PLOTEA_CONFIG_DIR"])
     closer(win)
     monkeypatch.setenv("PLOTEA_CONFIG_DIR", str(tmp_path))
-    assert SessionMemory().settings.fileName().startswith(str(tmp_path))
+    assert inside(SessionMemory().settings, str(tmp_path))
     monkeypatch.delenv("PLOTEA_CONFIG_DIR")
     assert user_settings().fileName() == real      # read only: not written
 
