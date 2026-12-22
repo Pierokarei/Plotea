@@ -151,6 +151,13 @@ ERROR_TYPE = Enum("error_type", [
     ("none", "Aucune"),
 ])
 
+#: What the error column of a table of means holds.
+SUMMARY_KIND = Enum("summary_kind", [
+    ("sd", "SD (écart-type)"),
+    ("sem", "SEM (erreur type)"),
+    ("ci95", "IC95 (demi-largeur)"),
+])
+
 HIST_STAT = Enum("hist_stat", [
     ("count", "Effectif"),
     ("density", "Densité"),
@@ -320,6 +327,7 @@ SPEC_FIELDS = {
     "plot_type": PLOT_TYPE,
     "error_type": ERROR_TYPE,
     "error_direction": ERROR_DIRECTION,
+    "summary_kind": SUMMARY_KIND,
     "hist_stat": HIST_STAT,
     "violin_inner": VIOLIN_INNER,
     "violin_side": VIOLIN_SIDE,

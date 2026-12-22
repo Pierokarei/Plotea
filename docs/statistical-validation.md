@@ -89,6 +89,20 @@ control (Dunnett, *JASA* 1955).
 | Dunnett = `scipy.stats.dunnett`, against the control only | independent computation | `test_advanced_stats.py::test_dunnett_matches_scipy_and_compares_only_with_the_control` |
 | Dunnett gives the same result at every redraw | behaviour | `test_advanced_stats.py::test_dunnett_gives_the_same_answer_twice` |
 
+## Means already computed (mean, SD, n)
+
+Tests that compare means use nothing of a sample but its mean, its SD and
+its size. Plotea runs them from these three numbers, and refuses those that
+need the measurements.
+
+| What is checked | How | Test |
+|---|---|---|
+| Same statistics and same P values as with the measurements, for every test offered | identity | `test_summary.py::test_the_results_are_those_of_the_values` |
+| Two factors: same ANOVA as with the measurements, unequal sizes included | identity | `test_summary.py::test_two_factors_give_the_same_anova` |
+| t and Welch's t = `scipy.stats.ttest_ind_from_stats` | independent computation | `test_summary.py::test_t_tests_agree_with_scipy_from_the_same_numbers` |
+| SD, SEM and 95 % CI follow from one another | independent computation | `test_summary.py::test_each_error_gives_the_two_others` |
+| Ranks and pairing refused, with no result shown | behaviour | `test_summary.py::test_what_needs_the_values_is_refused` |
+
 ## Corrections for multiple comparisons
 
 Bonferroni, Holm (Holm, *Scand J Stat* 1979) and Benjamini-Hochberg

@@ -84,12 +84,18 @@ def test_values_excluded_in_prism_are_left_out_and_counted():
 
 
 def test_mean_sd_n_columns():
+    """One row per group, with bars and comparisons made from them."""
     table = only("column_sdn.pzfx")
     df, ref = table.dataset.df, reference("column_sdn.tab")
     for title in ("A", "B"):
-        same(df[title], ref[f"{title}_MEAN"])
-        same(df[f"{title} SD"], ref[f"{title}_SD"])
-        same(df[f"{title} N"], ref[f"{title}_N"])
+        mine = df[df["Groupe"] == title]
+        same(mine["Moyenne"], ref[f"{title}_MEAN"])
+        same(mine["SD"], ref[f"{title}_SD"])
+        same(mine["N"], ref[f"{title}_N"])
+    assert table.plot["summary"] and table.plot["error_type"] == "sd"
+    info = renders(table)
+    assert info.series == ["A", "B"]
+    assert info.descriptives[0]["Moyenne"] == 100
 
 
 def test_x_error_and_y_summary_make_a_curve_with_error_bars():
@@ -195,10 +201,33 @@ def test_contingency_counts_with_their_row_titles():
     assert info.omnibus[0] == "Test exact de Fisher"
 
 
-def test_summaries_outside_curves_are_imported_without_a_plot():
-    result = prism("column_sdn.pzfx")
+@pytest.mark.parametrize("fmt, column, expected, kind", [
+    ("SDN", "SD", [10, 20, 30], "sd"), ("SEN", "SEM", [10, 20, 30], "sem"),
+    ("CVN", "SD", [10, 22, 36], "sd")])       # 10 % of 100, 20 % of 110...
+def test_each_prism_summary_becomes_an_error_bars_know(tmp_path, fmt, column,
+                                                       expected, kind):
+    table = read_pzfx(rewritten(tmp_path, fmt)).tables[0]
+    mine = table.dataset.df[table.dataset.df["Groupe"] == "A"]
+    same(mine[column], expected)
+    assert (table.plot["summary_err"], table.plot["summary_kind"]) == \
+        (column, kind)
+
+
+def rewritten(tmp_path, fmt, kind="TwoWay") -> str:
+    """The real file, its table declared of another format."""
+    with open(os.path.join(DATA, "column_sdn.pzfx"), encoding="utf-8") as src:
+        text = src.read()
+    path = tmp_path / f"{fmt}.pzfx"
+    path.write_text(text.replace('YFormat="SDN" TableType="TwoWay"',
+                                 f'YFormat="{fmt}" TableType="{kind}"'),
+                    encoding="utf-8")
+    return str(path)
+
+
+def test_asymmetric_limits_are_imported_without_a_plot(tmp_path):
+    result = read_pzfx(rewritten(tmp_path, "upper-lower-limits"))
     assert result.tables[0].plot == {}
-    assert any("moyennes et des écarts" in n for n in result.notes)
+    assert any("limites haute et basse" in n for n in result.notes)
 
 
 def test_an_empty_file_says_so():

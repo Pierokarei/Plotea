@@ -84,6 +84,7 @@ class Inspector(QWidget):
     changed = pyqtSignal()
     datasetSwitched = pyqtSignal(str)
     plotTypeChanged = pyqtSignal(str)
+    summaryAsked = pyqtSignal()          # "means already computed" ticked
     aucTableRequested = pyqtSignal()
 
     def __init__(self, parent=None):
@@ -213,6 +214,8 @@ class Inspector(QWidget):
                 (self.cmb_interp_label, numeric, True),
                 (self.cmb_interp_factor, numeric, True),
                 (self.cmb_auc_subject, numeric, True),
+                (self.cmb_sum_err, numeric, True),
+                (self.cmb_sum_n, numeric, True),
                 # what the last render found is offered again after it;
                 # until then, the current choice must be there to keep
                 (self.cmb_control, [spec.stats_control]
@@ -366,6 +369,25 @@ class Inspector(QWidget):
         sec.add_row(tr("Grouper par"), self.cmb_group)
         self.cmb_subgroup = self._bind(QComboBox(), "subgroup")
         sec.add_row(tr("Sous-groupe"), self.cmb_subgroup)
+
+        self.chk_summary = self._bind(
+            QCheckBox(tr("Moyennes déjà calculées")), "summary")
+        self.chk_summary.clicked.connect(
+            lambda on: self.summaryAsked.emit() if on else None)
+        sec.add_widget(self.chk_summary)
+        self.cmb_sum_err = self._bind(QComboBox(), "summary_err")
+        self.cmb_sum_kind = self._bind(QComboBox(), "summary_kind")
+        self.fill(self.cmb_sum_kind, enums.SUMMARY_KIND)
+        self.cmb_sum_n = self._bind(QComboBox(), "summary_n")
+        sec.add_row(tr("Colonne d'écart"), self.cmb_sum_err)
+        sec.add_row(tr("Elle contient"), self.cmb_sum_kind)
+        sec.add_row(tr("Effectif (n)"), self.cmb_sum_n)
+        self.hint_summary = hint(
+            tr("Une ligne par groupe : son nom dans « Grouper par », sa "
+            "moyenne dans « Valeurs Y ». Avec l'écart et l'effectif, les "
+            "tests t, l'ANOVA et Dunnett donnent les mêmes résultats "
+            "qu'avec les mesures."))
+        sec.add_widget(self.hint_summary)
         self.hint_counts = hint(
             tr("Effectifs déjà comptés : une ligne par groupe, cochez une "
             "colonne d'effectifs par issue dans « Valeurs Y ». Données "
@@ -981,7 +1003,8 @@ class Inspector(QWidget):
         self.hint_event.setVisible(surv)
         for widget in (self.r_surv_ci, self.r_censors):
             self._set_row_visible(widget, surv)
-        self.cmb_subgroup.setVisible(t in ("bar", "contingency", "heatmap"))
+        self._set_row_visible(self.cmb_subgroup,
+                              t in ("bar", "contingency", "heatmap"))
         self.hint_counts.setVisible(ct)
         self._set_row_visible(self.r_cview, ct)
         for widget in (self.r_ba_view, self.r_ba_ci):
@@ -999,6 +1022,18 @@ class Inspector(QWidget):
                               (self.cmb_ctest, ct)):
             picker.setVisible(shown)
             label = self.sec_stats.form.labelForField(picker)
+            if label is not None:
+                label.setVisible(shown)
+        # offered on bars; elsewhere only to be unticked, since it is then
+        # what keeps the plot from being drawn
+        bars = t == "bar"
+        self.chk_summary.setVisible(
+            bars or ((cat or hist) and self.spec.summary))
+        for widget in (self.cmb_sum_err, self.cmb_sum_kind, self.cmb_sum_n,
+                       self.hint_summary):
+            shown = bars and self.spec.summary
+            widget.setVisible(shown)
+            label = self.sec_data.form.labelForField(widget)
             if label is not None:
                 label.setVisible(shown)
         for widget in (self.r_err_cols, self.hint_err):
@@ -1100,7 +1135,9 @@ class Inspector(QWidget):
 
     def _set_row_visible(self, widget, visible: bool):
         widget.setVisible(visible)
-        form = self.sec_specific.form
-        label = form.labelForField(widget)
-        if label is not None:
-            label.setVisible(visible)
+        # the row may sit in either section: its label was looked for in one
+        # only, and "Événement (1/0)" stayed beside a hidden menu
+        for section in (self.sec_specific, self.sec_data):
+            label = section.form.labelForField(widget)
+            if label is not None:
+                label.setVisible(visible)

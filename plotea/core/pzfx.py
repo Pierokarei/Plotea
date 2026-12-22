@@ -41,6 +41,11 @@ SUMMARY = {
 #: Summaries whose second subcolumn is a symmetric error Plotea can draw.
 SYMMETRIC_ERROR = {"SDN", "SEN", "SD", "SE"}
 
+#: Summaries bars can be drawn and compared from: a CV is an SD in percent
+#: of the mean. The others give asymmetric limits, which hold no SD.
+BAR_SUMMARY = {"SDN": "sd", "SD": "sd", "CVN": "sd", "CV": "sd",
+               "SEN": "sem", "SE": "sem"}
+
 #: Prism table types Plotea has no plot for yet, as the user calls them.
 UNPLOTTED = {
     "PartsOfWhole": "parties d'un tout",
@@ -318,16 +323,50 @@ def _grouped(table: _Table) -> tuple[pd.DataFrame, dict]:
                for i, label in enumerate(labels)
                for title, v in values if np.isfinite(v[i])]
     df = pd.DataFrame(records, columns=[row, group, value])
-    plot = {"plot_type": "bar", "y": [value], "ylabel": table.title}
+    return df, {"plot_type": "bar", "y": [value], "ylabel": table.title,
+                **_factors(df, row, group)}
+
+
+def _factors(df: pd.DataFrame, row: str, group: str) -> dict:
+    """Which of the two factors of a table are factors at all."""
     rows_used = df[row].nunique()
     groups_used = df[group].nunique()
     if rows_used > 1 and groups_used > 1:
-        plot.update(group=row, subgroup=group, xlabel="")
-    elif groups_used > 1:
-        plot.update(group=group, xlabel="")
-    else:
-        plot.update(group=row, xlabel="")
-    return df, plot
+        return {"group": row, "subgroup": group, "xlabel": ""}
+    return {"group": row if rows_used > 1 else group, "xlabel": ""}
+
+
+def _summary_bars(table: _Table) -> tuple[pd.DataFrame, dict]:
+    """Means with their SD or SEM: one row per group, as Plotea's bars take
+    them, instead of three columns per group."""
+    kind = BAR_SUMMARY[table.y_format]
+    row, group, value, size = tr("Ligne"), tr("Groupe"), tr("Moyenne"), "N"
+    error = "SD" if kind == "sd" else "SEM"
+    labels = [label or tr("Ligne {number}").format(number=i + 1)
+              for i, label in enumerate(table.labels())]
+    sized = table.y_format.endswith("N")
+    parts = []
+    for column in table.ys:
+        means, errors = table.values(column), table.values(column, 1)
+        if table.y_format.startswith("CV"):
+            errors = np.abs(means) * errors / 100
+        parts.append((column.title, means, errors,
+                      table.values(column, 2) if sized else None))
+    records = [(label, title, means[i], errors[i],
+                sizes[i] if sizes is not None else np.nan)
+               for i, label in enumerate(labels)
+               for title, means, errors, sizes in parts
+               if np.isfinite(means[i])]
+    df = pd.DataFrame(records, columns=[row, group, value, error, size])
+    if not sized:
+        df = df.drop(columns=[size])
+    factors = _factors(df, row, group)
+    if df[row].nunique() < 2 and not table.has_row_titles():
+        df = df.drop(columns=[row])
+    return df, {"plot_type": "bar", "y": [value], "ylabel": table.title,
+                "summary": True, "summary_err": error, "summary_kind": kind,
+                "summary_n": size if sized else "", "error_type": kind,
+                **factors}
 
 
 def _survival(table: _Table) -> tuple[pd.DataFrame, dict]:
@@ -400,13 +439,15 @@ def _convert(table: _Table) -> tuple[pd.DataFrame, dict, list[str]]:
         df, plot = _column(table)
     elif table.kind == "TwoWay" and not summary:
         df, plot = _grouped(table)
+    elif table.kind in ("OneWay", "TwoWay") and table.y_format in BAR_SUMMARY:
+        df, plot = _summary_bars(table)
     else:
         df, plot = _as_is(table)
         if summary and table.kind in ("OneWay", "TwoWay"):
             notes.append(tr(
-                "« {table} » : Prism y stocke des moyennes et des écarts déjà "
-                "calculés. Ils sont importés, mais Plotea ne trace des barres "
-                "d'erreur à partir de résumés que sur les courbes.").format(
+                "« {table} » : Prism y stocke des limites haute et basse. "
+                "Elles sont importées, mais Plotea ne trace des barres à "
+                "partir de résumés qu'avec un SD, un SEM ou un CV.").format(
                     table=table.title))
         else:
             kind = UNPLOTTED.get(table.kind, table.kind or "?")

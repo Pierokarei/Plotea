@@ -18,8 +18,8 @@ que Prism en aurait tiré :
 | Tableau Prism | Dans Plotea |
 |---|---|
 | XY (réplicats, ou moyenne / SD / N) | courbe, moyenne ± erreur |
-| Colonnes | barres, une par groupe |
-| Groupé | barres groupées (ligne × colonne) |
+| Colonnes (valeurs, ou moyenne / SD / N) | barres, une par groupe |
+| Groupé (valeurs, ou moyenne / SD / N) | barres groupées (ligne × colonne) |
 | Survie | courbes de Kaplan-Meier, avec le log-rank |
 | Contingence | barres empilées, test exact de Fisher ou khi² |
 | Parties d'un tout, variables multiples, imbriqué | les données seules, pour l'instant |
@@ -66,6 +66,7 @@ affiché.
 | Test t apparié, Wilcoxon | « t apparié », « Wilcoxon apparié », avec la colonne **« Appariement »** (format long) ou en format large |
 | ANOVA à un facteur + Tukey | « ANOVA + Tukey » |
 | ANOVA de Welch + Games-Howell ou Dunnett T3 | « ANOVA de Welch », puis **« Paires après Welch »** |
+| Test t ou ANOVA à partir de moyenne, SD (ou SEM) et N | barres, **« Moyennes déjà calculées »** ; mêmes tests, mêmes p qu'avec les mesures |
 | Kruskal-Wallis + Dunn | « Kruskal-Wallis + Dunn » |
 | Comparaison à un témoin (Dunnett) | « Dunnett (vs contrôle) », puis **« Contrôle »** |
 | ANOVA à mesures répétées | « ANOVA à mesures répétées » (correction de Greenhouse-Geisser) |
@@ -118,9 +119,9 @@ Pour ne pas le découvrir au milieu d'une analyse :
 
 - les tableaux **Parties d'un tout**, **Variables multiples** et
   **Imbriqué** sont importés, mais pas encore tracés ;
-- les tableaux Colonnes ou Groupés **saisis en moyenne / SD / N** donnent
-  des barres sans barres d'erreur (seules les courbes en tracent à partir
-  de résumés) ;
+- les tableaux Colonnes ou Groupés saisis avec des **limites haute et
+  basse** sont importés, mais pas encore tracés (moyenne / SD, SEM ou CV,
+  avec ou sans N, le sont) ;
 - pas de **Brown-Forsythe**, pas de test de **Friedman**, pas de
   correction de **Šidák** ;
 - pas de **modèle mixte** pour des mesures répétées incomplètes ;

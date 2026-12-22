@@ -234,6 +234,22 @@ valeur. Choisissez la colonne dans « Grouper par » :
 | 7.11 | 14.99 | 4.01 |
 | 11.94 | 11.09 | 12.35 |
 
+**Moyennes déjà calculées** — les chiffres d'un article, ou un tableau
+Prism saisi en moyenne / SD / N. Une ligne par groupe :
+
+| Régime | Moyenne | SD | n |
+|---|---|---|---|
+| Standard | 27.4 | 1.9 | 10 |
+| Riche en graisses | 41.8 | 4.6 | 10 |
+
+Une telle table est reconnue à ses noms de colonnes ; sinon, choisissez les
+barres et cochez **Moyennes déjà calculées**. L'écart peut être un SD, un
+SEM ou un IC 95 %. Les tests t, l'ANOVA (classique ou de Welch, à un ou deux
+facteurs), Tukey et Dunnett donnent les mêmes p qu'avec les mesures. Les
+tests de rangs, les tests appariés, la normalité et les valeurs aberrantes
+demandent les mesures : Plotea le dit au lieu de les calculer. Exemple
+« Résumés publiés (moyenne, SD, n) ».
+
 Pour des courbes avec des écarts-types déjà calculés, cochez les colonnes
 correspondantes dans **Colonnes d'erreur**, dans le même ordre que les
 séries Y.
@@ -512,8 +528,8 @@ publié) et le test qui vérifie que Plotea la calcule correctement.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # série rapide, sans fenêtre : 637 tests, ~1 min 30
-pytest                      # 941 tests, environ 8 minutes
+pytest -m "not gui"         # série rapide, sans fenêtre : 706 tests, ~1 min 30
+pytest                      # 1015 tests, environ 8 minutes
 pytest tests/test_anova.py  # une seule suite
 pytest -k paired            # un seul sujet (les tests appariés)
 ```
@@ -554,6 +570,7 @@ avant chaque commit, et la CI lance toujours la suite complète.
 | `test_dialogs.py` | dialogues d'import, d'export et de transformation |
 | `test_project_files.py` | ouverture et enregistrement des projets |
 | `test_recovery.py` | copie de secours, abandons protégés, projets récents |
+| `test_summary.py` | moyennes déjà calculées (moyenne, SD, n) : mêmes résultats qu'avec les mesures, refus de ce qui les demande |
 | `test_modified_mark.py` | un projet est marqué modifié quand il a changé, et seulement alors |
 | `test_safe_saving.py` | enregistrement tout ou rien (processus tué en pleine écriture), versions précédentes et leur conservation |
 | `test_session.py` | icône, disposition mémorisée, dernier dossier |

@@ -27,6 +27,11 @@ PHRASES = {
         "violin": ("Violin plots show the distribution of each group "
                    "(kernel density estimate)"),
         "points": "; individual values are overlaid",
+        "from_summary": ("Means and {given} were taken as reported, not "
+                         "computed from individual values; any comparison "
+                         "was made from them and the sample sizes."),
+        "given_sd": "standard deviations", "given_sem": "SEMs",
+        "given_ci95": "95% confidence intervals",
         "n_each": " (n = {n} per group).",
         "n_range": " (n = {low}-{high} per group).",
         "sem": "SEM", "sd": "SD", "ci95": "95% confidence interval",
@@ -169,6 +174,12 @@ PHRASES = {
         "violin": ("Les violons montrent la distribution de chaque groupe "
                    "(estimation par noyau)"),
         "points": " ; les valeurs individuelles sont superposées",
+        "from_summary": ("Les moyennes et les {given} ont été repris tels "
+                         "que rapportés, sans calcul à partir des valeurs "
+                         "individuelles ; toute comparaison a été faite à "
+                         "partir d'eux et des effectifs."),
+        "given_sd": "écarts-types", "given_sem": "SEM",
+        "given_ci95": "intervalles de confiance à 95 %",
         "n_each": " (n = {n} par groupe).",
         "n_range": " (n = {low} à {high} par groupe).",
         "sem": "SEM", "sd": "SD", "ci95": "intervalle de confiance à 95 %",
@@ -419,7 +430,8 @@ def _versions() -> dict:
 
 
 def _sizes(rows, key="n") -> list[int]:
-    return [int(r[key]) for r in rows if isinstance(r.get(key), (int, float))]
+    return [int(r[key]) for r in rows if isinstance(r.get(key), (int, float))
+            and r[key] == r[key]]              # NaN: a size not known
 
 
 def _n_clause(say, sizes) -> str:
@@ -454,15 +466,19 @@ def _categorical(spec, info, say, tests, language) -> list[str]:
     elif spec.plot_type == "violin":
         lead = say["violin"]
     elif spec.error_type in ("sem", "sd", "ci95", "minmax"):
-        lead = say["mean_error"].format(error=say[spec.error_type])
+        lead = say["mean_error"].format(
+            error=say[info.error_shown or spec.error_type])
     else:
         lead = say["mean_only"]
     if paired_plot:
         out.append(lead + ".")
     else:
-        if spec.show_points:
+        if spec.show_points and not spec.uses_summary:
             lead += say["points"]
         out.append(lead + _n_clause(say, sizes))
+        if spec.uses_summary:
+            out.append(say["from_summary"].format(
+                given=say["given_" + spec.summary_kind]))
 
     comparisons = list(info.comparisons)
     if not spec.stats_enabled or not (comparisons or info.anova):

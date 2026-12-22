@@ -90,6 +90,20 @@ contrôle (Dunnett, *JASA* 1955).
 | Dunnett = `scipy.stats.dunnett`, contre le seul contrôle | calcul indépendant | `test_advanced_stats.py::test_dunnett_matches_scipy_and_compares_only_with_the_control` |
 | Dunnett donne le même résultat à chaque affichage | comportement | `test_advanced_stats.py::test_dunnett_gives_the_same_answer_twice` |
 
+## Moyennes déjà calculées (moyenne, SD, n)
+
+Les tests qui comparent des moyennes n'emploient d'un échantillon que sa
+moyenne, son SD et son effectif. Plotea les refait à partir de ces trois
+nombres, et refuse ceux qui demandent les mesures.
+
+| Ce qui est vérifié | Comment | Test |
+|---|---|---|
+| Mêmes statistiques et mêmes p qu'avec les mesures, pour chaque test proposé | identité | `test_summary.py::test_the_results_are_those_of_the_values` |
+| Deux facteurs : même ANOVA qu'avec les mesures, effectifs inégaux compris | identité | `test_summary.py::test_two_factors_give_the_same_anova` |
+| t et t de Welch = `scipy.stats.ttest_ind_from_stats` | calcul indépendant | `test_summary.py::test_t_tests_agree_with_scipy_from_the_same_numbers` |
+| SD, SEM et IC 95 % se déduisent l'un de l'autre | calcul indépendant | `test_summary.py::test_each_error_gives_the_two_others` |
+| Rangs et appariement refusés, sans résultat affiché | comportement | `test_summary.py::test_what_needs_the_values_is_refused` |
+
 ## Corrections des comparaisons multiples
 
 Bonferroni, Holm (Holm, *Scand J Stat* 1979) et Benjamini-Hochberg

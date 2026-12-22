@@ -17,8 +17,8 @@ a Plotea table, with the plot Prism would have drawn from it:
 | Prism table | In Plotea |
 |---|---|
 | XY (replicates, or mean / SD / N) | curve, mean ± error |
-| Column | bars, one per group |
-| Grouped | grouped bars (row × column) |
+| Column (values, or mean / SD / N) | bars, one per group |
+| Grouped (values, or mean / SD / N) | grouped bars (row × column) |
 | Survival | Kaplan-Meier curves, with the log-rank |
 | Contingency | stacked bars, Fisher's exact test or chi-square |
 | Parts of whole, multiple variables, nested | the data only, for now |
@@ -61,6 +61,7 @@ and **“Export CSV”** take out the table on screen.
 | Paired t test, Wilcoxon | “Paired t”, “Paired Wilcoxon”, with the **“Pairing”** column (long format) or in wide format |
 | One-way ANOVA + Tukey | “ANOVA + Tukey” |
 | Welch ANOVA + Games-Howell or Dunnett T3 | “Welch ANOVA”, then **“Pairs after Welch”** |
+| t test or ANOVA from mean, SD (or SEM) and N | bars, **“Means already computed”**; same tests, same P values as with the measurements |
 | Kruskal-Wallis + Dunn | “Kruskal-Wallis + Dunn” |
 | Comparison with a control (Dunnett) | “Dunnett (vs control)”, then **“Control”** |
 | Repeated-measures ANOVA | “Repeated-measures ANOVA” (Greenhouse-Geisser correction) |
@@ -110,8 +111,9 @@ So that you do not find out halfway through an analysis:
 
 - **Parts of whole**, **Multiple variables** and **Nested** tables are
   imported but not plotted yet;
-- Column or Grouped tables **entered as mean / SD / N** give bars without
-  error bars (only curves draw them from summaries);
+- Column or Grouped tables entered with **upper and lower limits** are
+  imported but not plotted yet (mean / SD, SEM or CV, with or without N,
+  are);
 - no **Brown-Forsythe**, no **Friedman** test, no **Šidák** correction;
 - no **mixed model** for incomplete repeated measures;
 - no **ROUT** method for outliers (Grubbs only);

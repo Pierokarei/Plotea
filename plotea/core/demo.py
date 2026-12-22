@@ -163,6 +163,25 @@ def contingency() -> Dataset:
                      xlabel=tr("Traitement"))
 
 
+def reported() -> Dataset:
+    """Body weight on three diets, as a paper prints it: mean, SD and n.
+
+    Made-up figures, in the range such studies report; no value behind
+    them, which is the point.
+    """
+    diet, weight = tr("Régime"), tr("Moyenne")
+    return _shown_as(Dataset(tr("Masse corporelle publiée"), pd.DataFrame({
+        diet: [tr("Standard"), tr("Riche en graisses"),
+               tr("Riche en graisses + traitement")],
+        weight: [27.4, 41.8, 34.9],
+        "SD": [1.9, 4.6, 3.8],
+        "n": [10, 10, 9]})),
+        plot_type="bar", group=diet, y=[weight], summary=True,
+        summary_err="SD", summary_kind="sd", summary_n="n", xlabel="",
+        ylabel=tr("Masse corporelle (g)"), stats_enabled=True,
+        design="independent")
+
+
 def paired() -> Dataset:
     """Blood pressure of the same patients before and after a treatment.
 
@@ -329,6 +348,7 @@ def heatmap() -> Dataset:
 
 EXAMPLES = {
     "Viabilité cellulaire (barres, stats)": viability,
+    "Résumés publiés (moyenne, SD, n)": reported,
     "Courbe de croissance (courbes + SD)": growth,
     "Dose-réponse (fit 4PL)": dose_response,
     "Dosage ELISA (gamme étalon)": standard_curve,

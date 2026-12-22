@@ -13,9 +13,11 @@ import numpy as np
 import pandas as pd
 
 from ..i18n import tr
-from . import auc, diagnostics, fitting, roc
+from . import auc, diagnostics, fitting, roc, summary
 from . import stats as st
+from .enums import ERROR_TYPE, STATS_TEST
 from .plotspec import PlotSpec
+from .summary import Summary
 from .themes import HATCHES, Theme, color_cycle, get_theme
 
 
@@ -54,6 +56,8 @@ class RenderInfo:
     bland_altman: dict = field(default_factory=dict)
     heatmap: dict = field(default_factory=dict)     # rows, cols, settings
     broken: bool = False         # drawn on two axes, the Y axis cut
+    summaries: dict = field(default_factory=dict)   # label -> Summary
+    error_shown: str = ""        # what the bars show, when not what was asked
 
 
 # --------------------------------------------------------------------------
@@ -105,6 +109,82 @@ def extract_nested(df: pd.DataFrame, spec: PlotSpec
         arr = arr[np.isfinite(arr)]
         table.setdefault(str(sub), {})[str(cat)] = arr
     return cats, table
+
+
+def extract_summaries(df: pd.DataFrame, spec: PlotSpec
+                      ) -> tuple[list[str], list[str], dict, str]:
+    """Means already computed: (categories, subgroups, cells, problem).
+
+    `cells` maps (category, subgroup) to a Summary, the subgroup being ""
+    with one factor. A group on two rows has two means and no way to tell
+    which is right: that is said rather than settled.
+    """
+    if not (spec.group and spec.y):
+        return [], [], {}, tr(
+            "Moyennes déjà calculées : choisissez la colonne des noms de "
+            "groupes dans « Grouper par » et celle des moyennes dans "
+            "« Valeurs Y ».")
+    keys = [spec.group] + ([spec.subgroup] if spec.subgroup else [])
+    rows = df[df[keys].notna().all(axis=1)]
+    means = _num(rows[spec.y[0]])
+    blank = np.full(len(rows), np.nan)
+    errors, sizes = (
+        _num(rows[c]) if c and c in df.columns else blank
+        for c in (spec.summary_err, spec.summary_n))
+    cells: dict = {}
+    for i in np.flatnonzero(np.isfinite(means)):
+        cat = str(rows[spec.group].iloc[i])
+        sub = str(rows[spec.subgroup].iloc[i]) if spec.subgroup else ""
+        if (cat, sub) in cells:
+            return [], [], {}, tr(
+                "Moyennes déjà calculées : « {name} » est sur plusieurs "
+                "lignes, une seule est attendue par groupe. Si ce sont des "
+                "mesures, décochez cette option.").format(
+                    name=cat + (CELL_SEP + sub if sub else ""))
+        cells[cat, sub] = Summary.given(means[i], errors[i],
+                                        spec.summary_kind, sizes[i])
+    return (list(dict.fromkeys(c for c, _ in cells)),
+            list(dict.fromkeys(s for _, s in cells)), cells, "")
+
+
+def _error_kind(spec: PlotSpec, summaries, info: RenderInfo) -> str:
+    """What the bars of these summaries can show: what is asked for if
+    every group has it, else what was given - the same for every bar."""
+    wanted = spec.error_type
+    drawn = [s for s in summaries if np.isfinite(s.error(spec.summary_kind))]
+    if wanted == "none" or not drawn \
+            or all(np.isfinite(s.error(wanted)) for s in drawn):
+        return wanted
+    given = spec.summary_kind
+    info.error_shown = given
+    info.warnings.append(tr(
+        "Barres d'erreur : {wanted} ne se calcule pas à partir de ces "
+        "résumés ; {given} est montré, tel que saisi.").format(
+            wanted=tr(ERROR_TYPE.label(wanted)),
+            given=tr(ERROR_TYPE.label(given))))
+    return given
+
+
+def _centre(item) -> float:
+    if isinstance(item, Summary):
+        return item.mean
+    return float(item.mean()) if item.size else np.nan
+
+
+def _reach(item, kind: str) -> tuple[float, float]:
+    """Error below and above the mean; NaN draws none, where 0 would draw a
+    group measured without any error."""
+    if isinstance(item, Summary):
+        return item.error(kind), item.error(kind)
+    return st.error_value(item, kind)
+
+
+def _peak(item, high: float, spec: PlotSpec) -> float:
+    """The highest thing drawn over a bar, for the brackets to clear."""
+    top = _centre(item) + (high if np.isfinite(high) else 0.0)
+    if isinstance(item, Summary) or not spec.show_points:
+        return top
+    return max(top, float(item.max()))
 
 
 #: How a category / subgroup cell is labelled in the stats tables.
@@ -276,7 +356,7 @@ HIST_LABELS = {"count": "Effectif", "density": "Densité",
 def _no_data(ax, message: str = ""):
     """Say so on the figure rather than letting an empty array explode."""
     ax.text(0.5, 0.5, message or tr("Aucune donnée à tracer"),
-            ha="center", va="center",
+            ha="center", va="center", wrap=True,
             transform=ax.transAxes, color="#999999")
     ax.set_axis_off()
     return {}, {}
@@ -387,7 +467,23 @@ def _draw_points_overlay(ax, values, center, color, spec, theme, rng,
 
 
 def draw_bar(ax, df, spec, theme, info):
-    cats, table = extract_nested(df, spec)
+    summed = {}
+    kind = spec.error_type
+    if spec.uses_summary:
+        cats, subs, cells, problem = extract_summaries(df, spec)
+        if problem or not cells:
+            if problem:
+                info.warnings.append(problem)
+            return _no_data(ax, problem)
+        kind = _error_kind(spec, cells.values(), info)
+        if spec.subgroup:
+            table = {sub: {cat: cells[cat, sub] for cat in cats
+                           if (cat, sub) in cells} for sub in subs}
+        else:
+            summed = {cat: item for (cat, _), item in cells.items()}
+            cats, table = [], {}
+    else:
+        cats, table = extract_nested(df, spec)
     rng = np.random.default_rng(12345)
     sizes = _sizes(spec, theme)
     positions: dict[str, float] = {}
@@ -399,33 +495,34 @@ def draw_bar(ax, df, spec, theme, info):
         n = len(subs)
         width = spec.bar_width / max(n, 1)
         base = np.arange(len(cats), dtype=float)
-        cells: dict[str, np.ndarray] = {}
+        cells: dict = {}
+        nothing = np.array([])
         for si, sub in enumerate(subs):
             offs = base - spec.bar_width / 2 + width * (si + 0.5)
             means, errs = [], []
             for ci, cat in enumerate(cats):
-                vals = table[sub].get(cat, np.array([]))
-                m = float(vals.mean()) if vals.size else np.nan
-                lo, hi = st.error_value(vals, spec.error_type)
-                means.append(m)
+                vals = table[sub].get(cat, nothing)
+                _lo, hi = _reach(vals, kind)
+                means.append(_centre(vals))
                 errs.append(hi)
-                if vals.size:
-                    _draw_points_overlay(ax, vals, offs[ci], "#3A3A3A", spec,
-                                         theme, rng, sizes, info=info)
+                if isinstance(vals, Summary) or vals.size:
+                    if not isinstance(vals, Summary):
+                        _draw_points_overlay(ax, vals, offs[ci], "#3A3A3A",
+                                             spec, theme, rng, sizes,
+                                             info=info)
                     # each cell is a comparable unit: keep it addressable so
                     # significance brackets can be drawn between two bars
                     key = f"{cat}{CELL_SEP}{sub}"
                     cells[key] = vals
                     positions[key] = float(offs[ci])
-                    tops[key] = max(m + hi, float(vals.max())
-                                    if spec.show_points else -np.inf)
+                    tops[key] = _peak(vals, hi, spec)
             ax.bar(offs, means, width * 0.92, label=sub, color=colors[si],
                    edgecolor="black" if spec.bar_edge else "none",
                    linewidth=theme.spine_width if spec.bar_edge else 0,
                    alpha=spec.alpha, zorder=2,
                    hatch=HATCHES[si % len(HATCHES)] if spec.monochrome_hatch
                    else None)
-            if spec.error_type != "none":
+            if kind != "none":
                 yerr = ([np.zeros(len(cats)), errs]
                         if spec.error_direction == "up" else errs)
                 ax.errorbar(offs, means, yerr=yerr, fmt="none", ecolor="black",
@@ -439,17 +536,32 @@ def draw_bar(ax, df, spec, theme, info):
             (f"{cat}{CELL_SEP}{a}", f"{cat}{CELL_SEP}{b}")
             for cat in cats for a, b in itertools.combinations(subs, 2)]
         info.series = subs
-        info.stat_groups = cells
+        design = {(cat, sub): table[sub].get(cat, nothing)
+                  for cat in cats for sub in subs}
+        if spec.uses_summary:
+            info.summaries = cells
+            # a cell without SD or size has a mean the model cannot weigh:
+            # left out, the effects would be those of another design
+            design = {key: s.stand_in() if isinstance(s, Summary)
+                      and s.testable else nothing
+                      for key, s in design.items()}
+            if not all(v.size for v in design.values()):
+                info.anova_message = tr(
+                    "ANOVA à deux facteurs : il manque un SD ou un effectif.")
+                return positions, tops
+        else:
+            info.stat_groups = cells
         info.anova, info.anova_message = st.two_way_anova(
-            {(cat, sub): table[sub].get(cat, np.array([]))
-             for cat in cats for sub in subs},
-            spec.group or "Facteur A", spec.subgroup or "Facteur B")
+            design, spec.group or "Facteur A", spec.subgroup or "Facteur B")
         return positions, tops
 
-    groups = extract_groups(df, spec)
+    groups = summed or extract_groups(df, spec)
     info.groups = list(groups)
     info.series = list(groups)
-    info.stat_groups = groups
+    if summed:
+        info.summaries = summed
+    else:
+        info.stat_groups = groups
     labels = list(groups)
     if not labels:
         return _no_data(ax)
@@ -457,9 +569,8 @@ def draw_bar(ax, df, spec, theme, info):
     pos = np.arange(len(labels), dtype=float)
     means, lows, highs = [], [], []
     for lab in labels:
-        vals = groups[lab]
-        means.append(float(vals.mean()))
-        lo, hi = st.error_value(vals, spec.error_type)
+        means.append(_centre(groups[lab]))
+        lo, hi = _reach(groups[lab], kind)
         lows.append(lo)
         highs.append(hi)
 
@@ -467,7 +578,7 @@ def draw_bar(ax, df, spec, theme, info):
     hatches = [HATCHES[i % len(HATCHES)] for i in range(len(labels))] \
         if spec.monochrome_hatch else [None] * len(labels)
     err = None
-    if spec.error_type != "none":
+    if kind != "none":
         err = ([np.zeros(len(labels)), highs] if spec.error_direction == "up"
                else [lows, highs])
 
@@ -495,12 +606,12 @@ def draw_bar(ax, df, spec, theme, info):
         ax.set_xticklabels(labels)
 
     for i, lab in enumerate(labels):
-        _draw_points_overlay(ax, groups[lab], pos[i], "#2B2B2B", spec, theme,
-                             rng, sizes, horizontal=horiz, info=info)
+        if not summed:
+            _draw_points_overlay(ax, groups[lab], pos[i], "#2B2B2B", spec,
+                                 theme, rng, sizes, horizontal=horiz,
+                                 info=info)
         positions[lab] = pos[i]
-        peak = max(means[i] + highs[i],
-                   float(groups[lab].max()) if spec.show_points else -np.inf)
-        tops[lab] = peak
+        tops[lab] = _peak(groups[lab], highs[i], spec)
 
     if spec.connect_means and not horiz:
         ax.plot(pos, means, color="black", lw=theme.linewidth,
@@ -2029,6 +2140,9 @@ def settle_layout(fig, placed, layout=None):
 #: Plot types drawn differently when a second factor is given.
 _SUBGROUPED = ("bar", "box", "violin", "contingency", "heatmap")
 
+#: Plots of values: a table of means has none to show.
+_OF_VALUES = ("box", "violin", "paired", "histogram")
+
 
 def missing_columns(spec: PlotSpec, df: pd.DataFrame) -> tuple[list, list]:
     """Columns the plot names that the table does not have.
@@ -2046,6 +2160,8 @@ def missing_columns(spec: PlotSpec, df: pd.DataFrame) -> tuple[list, list]:
     if spec.subgroup and spec.plot_type in _SUBGROUPED:
         drawn.append(spec.subgroup)
     extra = [c for c in spec.error_cols if c]
+    if spec.uses_summary:
+        extra += [c for c in (spec.summary_err, spec.summary_n) if c]
     if spec.plot_type == "survival" and spec.event_col:
         extra.append(spec.event_col)
     if spec.stats_pair_by and (spec.stats_enabled
@@ -2096,6 +2212,14 @@ def draw_into(ax, spec: PlotSpec, df: pd.DataFrame,
         ax.set_axis_off()
         return info
 
+    if spec.summary and spec.plot_type in _OF_VALUES:
+        message = tr("Ce graphique montre des mesures, et la table n'a que "
+                     "des moyennes déjà calculées : seules les barres "
+                     "peuvent les tracer.")
+        info.warnings.append(message)
+        _no_data(ax, message)
+        return info
+
     drawer = DRAWERS.get(spec.plot_type, draw_bar)
     try:
         positions, tops = drawer(ax, df, spec, theme, info)
@@ -2111,7 +2235,21 @@ def draw_into(ax, spec: PlotSpec, df: pd.DataFrame,
     _finish_axes(ax, spec, theme, info)
     pin_ticks(ax, theme)
 
-    if spec.is_categorical:
+    if spec.uses_summary:
+        info.groups = list(info.summaries)
+        info.descriptives = summary.describe(info.summaries)
+        if spec.stats_enabled and positions:
+            groups = {name: s.stand_in() for name, s
+                      in info.summaries.items() if s.testable}
+            left_out = [n for n in info.summaries if n not in groups]
+            if left_out:
+                info.warnings.append(tr(
+                    "Sans SD ou sans effectif, non comparé : {names}").format(
+                        names=", ".join(left_out)))
+            if len(groups) > 1:
+                _run_statistics(ax, groups, positions, tops, spec, theme, df,
+                                info)
+    elif spec.is_categorical:
         groups = info.stat_groups or extract_groups(df, spec)
         info.groups = list(groups)
         info.descriptives = st.describe(groups)
@@ -2136,6 +2274,13 @@ def draw_into(ax, spec: PlotSpec, df: pd.DataFrame,
     return info
 
 
+def _values_footer() -> str:
+    return tr("Les diagnostics de normalité, les effectifs et les valeurs "
+              "atypiques restent consultables (onglets Descriptives et "
+              "Aberrantes). Le choix du test peut être modifié dans la "
+              "section Statistiques.")
+
+
 def recommend(spec: PlotSpec, groups: dict, two_factor: bool) -> dict:
     """The recommended test, from the design declared - and why, in words.
 
@@ -2150,10 +2295,14 @@ def recommend(spec: PlotSpec, groups: dict, two_factor: bool) -> dict:
     """
     k = len(groups)
     design = "paired" if spec.plot_type == "paired" else spec.design
-    footer = tr("Les diagnostics de normalité, les effectifs et les valeurs "
-                "atypiques restent consultables (onglets Descriptives et "
-                "Aberrantes). Le choix du test peut être modifié dans la "
-                "section Statistiques.")
+    if spec.uses_summary:
+        footer = tr("Calculé à partir des moyennes, des SD et des effectifs "
+                    "saisis : le résultat est celui des mesures elles-mêmes, "
+                    "mais la normalité et les valeurs atypiques ne peuvent "
+                    "pas être vérifiées. Le choix du test peut être modifié "
+                    "dans la section Statistiques.")
+    else:
+        footer = _values_footer()
 
     def advice(test, title, body):
         return {"test": test, "title": title, "body": body, "footer": footer}
@@ -2168,6 +2317,11 @@ def recommend(spec: PlotSpec, groups: dict, two_factor: bool) -> dict:
             "Les groupes sont-ils indépendants, ou s'agit-il des mêmes "
             "sujets mesurés plusieurs fois ? Indiquez-le dans « Plan "
             "expérimental », section Statistiques : le test en dépend."))
+    if design == "paired" and spec.uses_summary:
+        return advice(None, tr("Test impossible à partir de résumés"), tr(
+            "Comparer deux mesures des mêmes sujets demande la différence de "
+            "chacun : des moyennes et des SD par condition ne la contiennent "
+            "pas. Il faut les mesures, sujet par sujet."))
     if design == "paired":
         if k == 2:
             return advice("paired_t", tr("Test recommandé : t apparié"), tr(
@@ -2198,7 +2352,15 @@ def _run_statistics(ax, groups, positions, tops, spec: PlotSpec, theme: Theme,
                     df: pd.DataFrame, info: RenderInfo):
     """Compare the groups and draw the brackets, or explain why it cannot."""
     test = spec.stats_test
-    info.diagnostics = st.assumption_checks(groups)
+    if not spec.uses_summary:
+        info.diagnostics = st.assumption_checks(groups)
+    elif test not in summary.TESTS:
+        info.warnings.append(tr(
+            "« {test} » demande les mesures : à partir de moyennes, de SD et "
+            "d'effectifs, seuls les tests t non appariés, l'ANOVA (classique "
+            "ou de Welch) et Dunnett se calculent.").format(
+                test=tr(STATS_TEST.label(test))))
+        return
     if test == "auto":
         info.recommendation = recommend(spec, groups,
                                         info.stat_pairs is not None)

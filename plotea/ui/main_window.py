@@ -26,7 +26,7 @@ from PyQt6.QtWidgets import (
 )
 
 from .. import __version__, i18n
-from ..core import demo, plotting
+from ..core import demo, plotting, summary
 from ..core import export as export_mod
 from ..core import project as project_mod
 from ..core.dataset import empty_dataset
@@ -214,6 +214,7 @@ class MainWindow(QMainWindow):
         self.inspector.changed.connect(self.schedule_render)
         self.inspector.datasetSwitched.connect(self._on_inspector_dataset)
         self.inspector.plotTypeChanged.connect(self._on_plot_type_changed)
+        self.inspector.summaryAsked.connect(self._on_summary_asked)
         self.inspector.aucTableRequested.connect(self.compare_aucs)
         self.panel_editor = PanelEditor()
         self.panel_editor.changed.connect(
@@ -674,6 +675,7 @@ class MainWindow(QMainWindow):
         numeric = ds.numeric_columns()
         categorical = ds.categorical_columns()
         spec.error_cols = []
+        spec.summary, spec.summary_err, spec.summary_n = False, "", ""
         if spec.plot_type == "contingency":
             self._map_contingency(spec, ds)
             return
@@ -704,6 +706,8 @@ class MainWindow(QMainWindow):
                 spec.group = ""
                 spec.y = rest[:4] or numeric[:1]
             spec.xlabel = spec.x
+        elif spec.plot_type == "bar" and self._map_summary(spec, ds):
+            return
         else:
             by = categorical[0] if categorical else ""
             # a replicate or row number is not a measurement
@@ -843,6 +847,30 @@ class MainWindow(QMainWindow):
         spec.xlabel = spec.group
         spec.ylabel = spec.y[0] if spec.group and spec.y else ""
 
+    @staticmethod
+    def _map_summary(spec: PlotSpec, ds) -> bool:
+        """A table of means, SDs and sizes: take each for what it is, rather
+        than the size of a group for a measurement."""
+        found = summary.guess(ds.df)
+        for field, value in found.items():
+            setattr(spec, field, value)
+        if found:
+            spec.xlabel, spec.ylabel = spec.group, spec.y[0]
+            if not spec.summary_n:
+                spec.error_type = spec.summary_kind  # all that can be drawn
+        return bool(found)
+
+    def _on_summary_asked(self):
+        """The columns the names point at, for the box just ticked; those
+        already chosen stay."""
+        spec = self.current_spec()
+        ds = self.project.get_dataset(spec.dataset) if spec else None
+        if ds is None or spec.summary_err:
+            return
+        if self._map_summary(spec, ds):
+            self._sync_inspector()
+            self.schedule_render()
+
     def _on_plot_type_changed(self, plot_type: str):
         """Re-map columns when the new type cannot use the current mapping."""
         spec = self.current_spec()
@@ -851,6 +879,8 @@ class MainWindow(QMainWindow):
         ds = self.project.get_dataset(spec.dataset)
         if not self._mapping_fits(spec, ds, plot_type):
             self._auto_map(spec, ds)
+        elif plot_type == "bar" and ds is not None and not spec.summary:
+            self._map_summary(spec, ds)      # back from a curve, say
         self._sync_inspector()
         self.schedule_render()
 
@@ -861,7 +891,10 @@ class MainWindow(QMainWindow):
         invalid = (not spec.y or not set(spec.y) <= cols
                    or (needs_x and spec.x not in cols)
                    or (not needs_x and spec.group and spec.group not in cols)
-                   or (spec.subgroup and spec.subgroup not in cols))
+                   or (spec.subgroup and spec.subgroup not in cols)
+                   or (plot_type == "bar" and spec.summary
+                       and not {spec.summary_err, spec.summary_n} - {""}
+                       <= cols))
         if plot_type == "roc":
             # a two-class status column and markers, or two columns
             if spec.group:

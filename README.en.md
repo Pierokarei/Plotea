@@ -224,6 +224,21 @@ value. Pick the column in "Group by":
 For curves whose standard deviations are already computed, tick the matching
 columns under **Error columns**, in the same order as the Y series.
 
+**Means already computed**: the figures of a paper, or a Prism table
+entered as mean / SD / N. One row per group:
+
+| Diet | Mean | SD | n |
+|---|---|---|---|
+| Standard | 27.4 | 1.9 | 10 |
+| High-fat | 41.8 | 4.6 | 10 |
+
+Such a table is recognised by its column names; otherwise choose bars and
+tick **Means already computed**. The error can be an SD, an SEM or a 95 %
+CI. t tests, ANOVA (classical or Welch's, one-way or two-way), Tukey and
+Dunnett give the same P values as with the measurements. Rank tests, paired
+tests, normality and outliers need the measurements: Plotea says so instead
+of computing them. Example "Published summaries (mean, SD, n)".
+
 ### Paired tests
 
 The **Before-after** plot shows what a bar chart of two means hides: a
@@ -495,8 +510,8 @@ dataset) and the test that checks Plotea computes it correctly.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # quick run, no window: 637 tests, ~1 min 30
-pytest                      # 941 tests, about 8 minutes
+pytest -m "not gui"         # quick run, no window: 706 tests, ~1 min 30
+pytest                      # 1015 tests, about 8 minutes
 pytest tests/test_anova.py  # a single suite
 pytest -k paired            # a single topic (paired tests)
 ```
@@ -537,6 +552,7 @@ commit, and the CI always runs the whole suite.
 | `test_dialogs.py` | import, export and transform dialogs |
 | `test_project_files.py` | opening and saving projects |
 | `test_recovery.py` | backup copy, guarded discards, recent projects |
+| `test_summary.py` | means already computed (mean, SD, n): same results as with the measurements, refusal of what needs them |
 | `test_modified_mark.py` | a project is marked modified when it changed, and only then |
 | `test_safe_saving.py` | all-or-nothing saving (process killed mid-write), earlier versions and how long they are kept |
 | `test_session.py` | icon, remembered layout, last folder |

@@ -30,7 +30,8 @@ _OWN_FIELDS = {"name", "dataset", "per_table", "dpi_preview", "notes"}
 #: Settings naming one column, settings naming several, and texts that
 #: start out as a column's name.
 COLUMN_FIELDS = ("x", "group", "subgroup", "event_col", "stats_pair_by",
-                 "interp_label", "interp_factor", "auc_subject")
+                 "interp_label", "interp_factor", "auc_subject",
+                 "summary_err", "summary_n")
 COLUMN_LISTS = ("y", "error_cols")
 _NAMED_AFTER_COLUMNS = ("xlabel", "ylabel", "legend_title", "fit_compare",
                         "roc_positive")
@@ -135,6 +136,13 @@ class PlotSpec:
     error_type: str = "sem"
     error_capsize: float = 0.0        # 0 -> theme default
     error_direction: str = "both"
+
+    # -- means already computed (bars) -------------------------------------
+    # one row per group: Y holds its mean, these its error and its size
+    summary: bool = False
+    summary_err: str = ""
+    summary_kind: str = "sd"         # sd / sem / ci95 (half-width)
+    summary_n: str = ""
 
     # -- distribution options ---------------------------------------------
     bins: int = 20
@@ -296,6 +304,11 @@ class PlotSpec:
     @property
     def is_categorical(self) -> bool:
         return self.plot_type in ("bar", "box", "violin", "paired")
+
+    @property
+    def uses_summary(self) -> bool:
+        """Bars drawn from means already computed, not from values."""
+        return self.summary and self.plot_type == "bar"
 
     @property
     def is_xy(self) -> bool:
