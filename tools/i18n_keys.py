@@ -184,6 +184,26 @@ def runtime_keys() -> set[str]:
     for row in info.rocs:
         keys.update(row)
     keys.update(c.test for c in info.comparisons)
+    # correlations beside a cloud of points, and one t test per row: their
+    # headers, less those that carry the user's condition names, their words
+    cloud = demo.correlation()
+    for method in ("pearson", "spearman"):
+        for count in (8, len(cloud.df)):       # counted, then approximated
+            info = plotting.render(Figure(), PlotSpec(
+                **{**cloud.meta["plot"], "correlation": method,
+                   "group": ""}), cloud.df.head(count))
+            for row in info.correlations:
+                keys.update(row)
+                keys.update({row["Coefficient"], row["Calcul de p"]})
+    proteins = demo.proteome()
+    info = plotting.render(Figure(), PlotSpec(
+        **{**proteins.meta["plot"], "volcano_effect": "log2",
+           "volcano_min": 0.0}), proteins.df)
+    for row in info.multiple:
+        keys.update(k for k in row if "(" not in k)
+        keys.add(row["Sens"])
+    keys.add("Friedman")
+    keys.update(c.test for c in stats.dunn_paired(paired, [("c1", "c2")]))
 
     # interface tables
     from plotea.ui.dialogs import SEPARATORS

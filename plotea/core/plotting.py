@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 
 from ..i18n import tr
-from . import auc, diagnostics, fitting, roc, summary
+from . import auc, diagnostics, fitting, multiple, ranks, roc, summary
 from . import stats as st
 from .enums import ERROR_TYPE, STATS_TEST
 from .memo import recall
@@ -47,6 +47,10 @@ class RenderInfo:
     fit_comparison: object = None                  # fitting.FitComparison
     interpolations: list = field(default_factory=list)  # standard curve
     aucs: list = field(default_factory=list)        # area under the curve
+    correlations: list = field(default_factory=list)  # one row per series
+    friedman: dict = field(default_factory=dict)    # n, k, exact...
+    multiple: list = field(default_factory=list)    # one t test per row
+    volcano: dict = field(default_factory=dict)     # conditions, counts
     rocs: list = field(default_factory=list)        # ROC table
     roc_classes: list = field(default_factory=list)  # negative, positive
     test_used: str = ""          # the test that ran ("auto" resolved)
@@ -928,7 +932,8 @@ def interpolate_unknowns(df: pd.DataFrame, spec: PlotSpec,
         key = (row["series"], row["label"], row["factor"])
         samples.setdefault(key, []).append(row["y"])
     several = len({key[0] for key in samples}) > 1
-    as_log = fitting.FIT_MODEL.normalise(spec.fit_model) == "hill4_log"
+    as_log = fitting.FIT_MODEL.normalise(spec.fit_model) in (
+        "hill4_log", "hill5_log")
     diluted = bool(spec.interp_factor)
     converted = as_log or diluted
 
@@ -978,7 +983,9 @@ def draw_xy(ax, df, spec, theme, info):
     info.series = [s.label for s in series]
     if not series:
         return _no_data(ax)
-    points = replicate_points(df, spec) if spec.fit_model != "none" else {}
+    correlated = spec.correlation != "none"
+    points = (replicate_points(df, spec)
+              if spec.fit_model != "none" or correlated else {})
     colors = _colors(spec, theme, [s.label for s in series])
     sizes = _sizes(spec, theme)
     scatter_mode = spec.plot_type == "scatter"
@@ -1023,7 +1030,8 @@ def draw_xy(ax, df, spec, theme, info):
         if spec.fit_model != "none":
             x_fit, y_fit = points.get(s.label, (s.x, s.y))
             res = recall(fitting.fit, x_fit, y_fit, spec.fit_model,
-                              extrapolate=spec.fit_extrapolate)
+                         extrapolate=spec.fit_extrapolate,
+                         weight=spec.fit_weight)
             if res and res.ok:
                 info.fits[s.label] = res
                 ax.plot(res.x_fit, res.y_fit, color=color,
@@ -1033,6 +1041,8 @@ def draw_xy(ax, df, spec, theme, info):
                     ax.fill_between(res.x_fit, res.ci_low, res.ci_high,
                                     color=color, alpha=0.15, linewidth=0,
                                     zorder=1)
+                if res.note:
+                    info.warnings.append(f"{s.label} : {res.note}")
             elif res:
                 info.warnings.append(f"{s.label}: {res.message}")
 
@@ -1073,23 +1083,35 @@ def draw_xy(ax, df, spec, theme, info):
 
     if spec.fit_model != "none" and spec.fit_compare:
         info.fit_comparison = recall(
-            fitting.compare_fits, points, spec.fit_model, spec.fit_compare)
+            fitting.compare_fits, points, spec.fit_model, spec.fit_compare,
+            weight=spec.fit_weight)
         if not info.fit_comparison.ok:
             info.warnings.append(info.fit_comparison.message)
 
+    if correlated:
+        info.correlations = correlation_rows(points, spec.correlation)
+        left = [s.label for s in series if s.label not in
+                {row["Série"] for row in info.correlations}]
+        if left:
+            info.warnings.append(tr(
+                "Corrélation impossible (moins de trois points, ou valeurs "
+                "toutes égales) : {names}").format(names=", ".join(left)))
+
+    lines = [correlation_line(row, len(series) > 1)
+             for row in info.correlations]
     if spec.fit_show_equation and info.fits:
         # One series: the full equation fits. Several: stay compact and let
         # the Analyses panel carry the detail.
-        lines = []
         if len(info.fits) == 1:
             res = next(iter(info.fits.values()))
-            lines = [res.equation, f"R2 = {res.r2:.4f}"]
+            lines = [res.equation, f"R2 = {res.r2:.4f}", *lines]
         else:
             for lab, res in info.fits.items():
                 lines.append(f"{lab}: R2 = {res.r2:.4f}")
         comparison = info.fit_comparison
         if comparison is not None and comparison.ok:
             lines.append(comparison_line(comparison))
+    if lines:
         anchors = {
             "top left": (0.02, 0.98, "top", "left"),
             "top right": (0.98, 0.98, "top", "right"),
@@ -1106,15 +1128,46 @@ def draw_xy(ax, df, spec, theme, info):
     return {}, {}
 
 
+#: How each coefficient is written.
+COEFFICIENTS = {"pearson": "r", "spearman": "ρ"}
+
+
+def correlation_rows(points: dict, method: str) -> list[dict]:
+    """One row per series, from every replicate."""
+    rows = []
+    for label, (x, y) in points.items():
+        found = recall(ranks.correlation, x, y, method)
+        if not found:
+            continue
+        rows.append({
+            "Série": label,
+            "Coefficient": "r de Pearson" if method == "pearson"
+            else "ρ de Spearman",
+            "Valeur": found["r"], "IC 95 % bas": found["low"],
+            "IC 95 % haut": found["high"], "p": found["p"],
+            "n": found["n"],
+            "Calcul de p": "exact" if found["exact"] else "loi de Student"})
+    return rows
+
+
+def _p_shown(p: float) -> str:
+    return f"p = {p:.2g}" if p >= 1e-4 else "p < 0.0001"
+
+
+def correlation_line(row: dict, several: bool = False) -> str:
+    """"ρ = 0.83, p = 0.0021", with the series when there are several."""
+    symbol = row["Coefficient"].split()[0]
+    text = f"{symbol} = {row['Valeur']:.3f}, {_p_shown(row['p'])}"
+    return f"{row['Série']} : {text}" if several else text
+
+
 def comparison_line(comparison) -> str:
     """One line for the figure: what was compared, and the verdict."""
     what = (tr("une seule courbe") if comparison.shared == fitting.ONE_CURVE
             else tr(comparison.shared))
-    p = comparison.p
-    shown = f"p = {p:.2g}" if p >= 1e-4 else "p < 0.0001"
     return tr("{what} : F({num}, {den}) = {F:.3g}, {p}").format(
         what=what, num=comparison.df_num, den=comparison.df_den,
-        F=comparison.F, p=shown)
+        F=comparison.F, p=_p_shown(comparison.p))
 
 
 def draw_survival(ax, df: pd.DataFrame, spec: PlotSpec, theme: Theme,
@@ -1497,6 +1550,120 @@ def draw_roc(ax, df: pd.DataFrame, spec: PlotSpec, theme: Theme,
     return {}, {}
 
 
+def _name_points(ax, x, y, names, size: float):
+    """Write names beside their points, each where it covers no other; one
+    that fits nowhere is left out - the table has them all."""
+    to_screen = ax.transData.transform
+    unit = ax.figure.dpi / 72.0
+    taken = []
+    frame = ax.get_window_extent()
+    for px, py, name in zip(x, y, names):
+        cx, cy = to_screen((px, py))
+        width, height = 0.58 * size * unit * len(name), 1.15 * size * unit
+        gap = 3 * unit
+        for ha, va, left, bottom in (
+                ("left", "bottom", cx + gap, cy + gap),
+                ("right", "bottom", cx - gap - width, cy + gap),
+                ("left", "top", cx + gap, cy - gap - height),
+                ("right", "top", cx - gap - width, cy - gap - height)):
+            box = (left, bottom, left + width, bottom + height)
+            if box[0] < frame.x0 or box[2] > frame.x1 \
+                    or box[1] < frame.y0 or box[3] > frame.y1 \
+                    or any(box[0] < b[2] and b[0] < box[2]
+                           and box[1] < b[3] and b[1] < box[3]
+                           for b in taken):
+                continue
+            taken.append(box)
+            ax.annotate(name, (px, py), textcoords="offset points",
+                        xytext=(3 if ha == "left" else -3,
+                                3 if va == "bottom" else -3),
+                        ha=ha, va=va, fontsize=size, zorder=6)
+            break
+
+
+def draw_volcano(ax, df: pd.DataFrame, spec: PlotSpec, theme: Theme,
+                 info: RenderInfo):
+    """One t test per row: how far apart the two conditions are on X, how
+    sure one can be of it on Y.
+
+    Y shows the p-value of each test on its own; the colours, and the
+    dashed line, say which stay significant once corrected for their
+    number.
+    """
+    rows, problem = multiple.extract(df, spec)
+    if rows is None:
+        info.warnings.append(problem)
+        return _no_data(ax, problem)
+    first, second = rows.conditions
+    found = multiple.t_tests(rows, spec.volcano_test, spec.volcano_correction)
+    as_ratio = spec.volcano_effect == "log2"
+    effect = found["log2" if as_ratio else "difference"]
+    p, adjusted = found["p"], found["p_adj"]
+    tested = np.isfinite(p)
+    shown = tested & np.isfinite(effect)
+    least = max(spec.volcano_min or 0.0, 0.0)
+    kept = shown & (adjusted < 0.05) & (np.abs(effect) >= least)
+    verdict = np.where(kept, np.sign(effect), 0).astype(int)
+    info.multiple = multiple.table(rows, found, verdict,
+                                   spec.volcano_effect == "log2")
+    info.volcano = {
+        "conditions": (first, second), "rows": len(rows.names),
+        "tested": int(tested.sum()), "up": int((verdict > 0).sum()),
+        "down": int((verdict < 0).sum()), "min": least,
+        "effect": spec.volcano_effect,
+        "sizes": sorted({int(v) for v in found["n"][tested].ravel()})}
+    if not tested.all():
+        info.warnings.append(tr(
+            "{count} ligne(s) sans test : il faut deux valeurs par "
+            "condition, et qu'elles varient.").format(
+                count=int((~tested).sum())))
+    if (tested & ~shown).any():
+        info.warnings.append(tr(
+            "{count} ligne(s) non tracée(s) : un rapport demande des "
+            "moyennes positives. Des données déjà en log se comparent par "
+            "leur différence.").format(count=int((tested & ~shown).sum())))
+    if not shown.any():
+        return _no_data(ax)
+
+    height = -np.log10(np.clip(p, 1e-300, None))
+    up, down = f"{second} > {first}", f"{second} < {first}"
+    info.series = [up, down]
+    colors = _colors(spec, theme, info.series)
+    sizes = _sizes(spec, theme)
+    heavy = int(shown.sum()) > RASTER_THRESHOLD
+    for sign, color, label, order in (
+            (0, "#B4BAC2", tr("Non retenu"), 2), (1, colors[0], up, 4),
+            (-1, colors[1], down, 4)):
+        some = shown & (verdict == sign)
+        ax.scatter(effect[some], height[some], s=sizes["ms"] ** 2 * 0.6,
+                   facecolor=color, linewidth=0, zorder=order, label=label,
+                   alpha=spec.alpha * (0.6 if sign == 0 else 0.9),
+                   rasterized=heavy)
+    dashes = dict(color="#8A929C", lw=theme.spine_width, ls="--", zorder=1)
+    passed = tested & (adjusted < 0.05)
+    if passed.any() and (tested & ~passed).any():
+        # every correction keeps the order of the p-values: one height
+        # separates those it retains from the others
+        ax.axhline((height[passed].min()
+                    + height[tested & ~passed].max()) / 2, **dashes)
+    ax.axvline(0, color="#C5CBD3", lw=theme.spine_width, zorder=1)
+    if least > 0:
+        for side in (-least, least):
+            ax.axvline(side, **dashes)
+    reach = float(np.abs(effect[shown]).max()) or 1.0
+    ax.set_xlim(-1.12 * reach, 1.12 * reach)
+    ax.set_ylim(0, 1.1 * float(height[shown].max()) or 1.0)
+    ax.set_xlabel(f"log2 ({second} / {first})" if as_ratio
+                  else tr("Différence ({b} - {a})").format(a=first, b=second))
+    ax.set_ylabel(tr("-log10 (p)"))
+    if spec.volcano_labels > 0:
+        best = np.flatnonzero(kept)
+        best = best[np.argsort(p[best], kind="stable")][:spec.volcano_labels]
+        _name_points(ax, effect[best], height[best],
+                     [rows.names[i] for i in best], theme.base_size * 0.85)
+    return {}, {}
+
+
 def _clean_values(values) -> np.ndarray:
     values = np.asarray(values, dtype=float)
     return values[np.isfinite(values)]
@@ -1655,6 +1822,10 @@ def _cluster_order(matrix: np.ndarray) -> np.ndarray:
     return _cluster(matrix)[0]
 
 
+#: Heat maps of coefficients between columns -> how pandas calls each.
+CORRELATIONS = {"correlation": "pearson", "spearman": "spearman"}
+
+
 def heat_matrix(df: pd.DataFrame, spec: PlotSpec, trees: dict | None = None):
     """The matrix as drawn: transformed, then reordered if asked.
 
@@ -1670,15 +1841,16 @@ def heat_matrix(df: pd.DataFrame, spec: PlotSpec, trees: dict | None = None):
         matrix = _zscore(matrix, axis=1)
     elif mode == "z_columns":
         matrix = _zscore(matrix, axis=0)
-    elif mode == "correlation":
+    elif mode in CORRELATIONS:
         if len(cols) < 2:
             return None, rows, cols, tr(
                 "Carte de chaleur : la corrélation demande au moins deux "
                 "colonnes.")
-        matrix = pd.DataFrame(matrix, columns=cols).corr().to_numpy()
+        matrix = pd.DataFrame(matrix, columns=cols).corr(
+            method=CORRELATIONS[mode]).to_numpy()
         rows = list(cols)
     cluster = spec.heat_cluster
-    if mode == "correlation" and cluster != "none":
+    if mode in CORRELATIONS and cluster != "none":
         # a correlation matrix is symmetric: one order for both axes
         order, tree = _cluster(matrix)
         matrix = matrix[np.ix_(order, order)]
@@ -1711,7 +1883,7 @@ def draw_heatmap(ax, df: pd.DataFrame, spec: PlotSpec, theme: Theme,
         info.warnings.append(problem)
         return _no_data(ax)
     mode = spec.heat_values
-    centred = mode in ("z_rows", "z_columns", "correlation")
+    centred = mode in ("z_rows", "z_columns", *CORRELATIONS)
     name = spec.heat_cmap
     if name == "auto":
         name = "rdbu" if centred else "viridis"
@@ -1721,7 +1893,7 @@ def draw_heatmap(ax, df: pd.DataFrame, spec: PlotSpec, theme: Theme,
     finite = matrix[np.isfinite(matrix)]
     low, high = (float(finite.min()), float(finite.max())) if finite.size \
         else (0.0, 1.0)
-    if mode == "correlation":
+    if mode in CORRELATIONS:
         norm = Normalize(-1.0, 1.0)
     elif name == "rdbu" and low < 0 < high:
         reach = max(abs(low), abs(high))
@@ -1759,6 +1931,7 @@ def draw_heatmap(ax, df: pd.DataFrame, spec: PlotSpec, theme: Theme,
     label = spec.ylabel or {
         "z_rows": tr("Score z"), "z_columns": tr("Score z"),
         "correlation": tr("r de Pearson"),
+        "spearman": tr("ρ de Spearman"),
     }.get(mode, spec.y[0] if spec.subgroup and spec.y else tr("Valeur"))
     bar = ax.figure.colorbar(image, ax=ax, fraction=0.05, pad=0.03)
     bar.set_label(label)
@@ -1833,6 +2006,7 @@ DRAWERS = {
     "bland_altman": draw_bland_altman,
     "heatmap": draw_heatmap,
     "roc": draw_roc,
+    "volcano": draw_volcano,
 }
 
 
@@ -2141,7 +2315,7 @@ def settle_layout(fig, placed, layout=None):
 
 
 #: Plot types drawn differently when a second factor is given.
-_SUBGROUPED = ("bar", "box", "violin", "contingency", "heatmap")
+_SUBGROUPED = ("bar", "box", "violin", "contingency", "heatmap", "volcano")
 
 #: Plots of values: a table of means has none to show.
 _OF_VALUES = ("box", "violin", "paired", "histogram")
@@ -2408,12 +2582,26 @@ def _run_statistics(ax, groups, positions, tops, spec: PlotSpec, theme: Theme,
                             effect["p"])
         elif message:
             info.warnings.append(message)
+    elif test == "friedman":
+        if len(paired) < 3:
+            info.warnings.append(tr(
+                "Friedman compare au moins trois conditions : pour deux, "
+                "choisissez « Wilcoxon apparié »."))
+            return
+        found = recall(st.friedman, paired)
+        if not found["mean_ranks"]:
+            info.warnings.append(tr(
+                "Friedman : il faut au moins deux sujets mesurés dans toutes "
+                "les conditions."))
+            return
+        info.friedman = found
+        info.omnibus = ("Friedman", found["stat"], found["p"])
     elif len(groups) > 2 and info.stat_pairs is None:
         info.omnibus = recall(st.omnibus, groups, test)
     comps = recall(st.pairwise, groups, test, spec.stats_correction,
-                        spec.stats_mode, spec.stats_control,
-                        pairs=info.stat_pairs, paired=paired,
-                        posthoc=spec.posthoc)
+                   spec.stats_mode, spec.stats_control,
+                   pairs=info.stat_pairs, paired=paired,
+                   posthoc=spec.posthoc)
     info.comparisons = comps
     if not comps and paired is not None:
         info.warnings.append(

@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..i18n import tr
-from .enums import FIT_MODEL
+from .enums import FIT_MODEL, FIT_WEIGHT
 
 try:
     from scipy import stats as sps
@@ -69,6 +69,24 @@ def _hill4_log(x, bottom, top, logec50, hill):
     return bottom + (top - bottom) / (1.0 + 10 ** exponent)
 
 
+def _hill5_log(x, bottom, top, logec50, hill, s):
+    """Asymmetric logistic (Richards) on log10(concentration), written as
+    Prism does: logEC50 stays the X of the half-way response, whatever S."""
+    s = np.clip(s, 1e-6, None)
+    log_xb = logec50 + np.log10(np.expm1(np.log(2.0) / s)) / hill \
+        if hill else logec50
+    exponent = np.clip((log_xb - x) * hill, -300, 300)
+    # (1 + 10^e)^-s through its logarithm: 10^300 to a power overflows
+    return bottom + (top - bottom) * np.exp(
+        -s * np.logaddexp(0.0, exponent * np.log(10.0)))
+
+
+def _hill5(x, bottom, top, ec50, hill, s):
+    """The same on a linear X (concentration)."""
+    return _hill5_log(np.log10(np.clip(x, 1e-12, None)), bottom, top,
+                      np.log10(np.clip(ec50, 1e-12, None)), hill, s)
+
+
 def _gauss(x, amp, mu, sigma, offset):
     sigma = np.clip(np.abs(sigma), 1e-12, None)
     return amp * np.exp(-0.5 * ((x - mu) / sigma) ** 2) + offset
@@ -103,6 +121,10 @@ class Model:
     # some curves have two sets of parameters: from the one the optimiser
     # happened to reach, the order and the signs of the one the names mean
     writing: object = None
+    #: "Bas" and "Haut" are plateaus: the first may not pass the second
+    ordered: bool = False
+    # several starting points, for the curves one guess does not find
+    starts: object = None
 
     def named(self, popt, pcov=None):
         """The parameters, and their covariance, as their names mean them."""
@@ -120,6 +142,28 @@ class Model:
 def _g_lin(x, y):
     a = (y[-1] - y[0]) / (x[-1] - x[0]) if x[-1] != x[0] else 1.0
     return [a, float(np.mean(y) - a * np.mean(x))]
+
+
+#: Asymmetries searched. Beyond, the curve no longer changes: S and the
+#: slope trade against each other, and any value would do.
+S_LOW, S_HIGH = 0.05, 20.0
+
+
+def _starts5(symmetric: str):
+    """An asymmetric curve starts from the symmetric one - S = 1 is that
+    very curve, so it cannot fit worse - and from either side of it."""
+    def starts(x, y, sigma):
+        model = MODELS[symmetric]
+        try:
+            popt = _optimise(model, x, y, model.guess(x, y), sigma)
+        except Exception:
+            popt = np.array(model.guess(x, y), dtype=float)
+        popt, _ = model.named(popt)
+        found = [[*popt, s] for s in (1.0, 0.3, 3.0)]
+        rising = np.polyfit(np.argsort(np.argsort(x)), y, 1)[0] >= 0
+        guess = model.guess(x, y)
+        return found + [[*guess[:3], 1.0 if rising else -1.0, 1.0]]
+    return starts
 
 
 MODELS: dict[str, Model] = {
@@ -164,7 +208,7 @@ MODELS: dict[str, Model] = {
         lambda x, y: [float(np.min(y)), float(np.max(y)),
                       float(np.median(x[x > 0]) if np.any(x > 0) else 1.0), 1.0],
         "y = {Bas:.4g} + ({Haut:.4g} - {Bas:.4g}) / (1 + (EC50/x)^{Hill:.3g}),"
-        " EC50 = {EC50:.4g}", writing=_swap_plateaus),
+        " EC50 = {EC50:.4g}", writing=_swap_plateaus, ordered=True),
     "hill4_log": Model(
         "hill4_log", "Dose-réponse 4PL (X = log concentration)",
         _hill4_log, ["Bas", "Haut", "logEC50", "Hill"],
@@ -172,7 +216,24 @@ MODELS: dict[str, Model] = {
                       float(np.median(x)), 1.0],
         "y = {Bas:.4g} + ({Haut:.4g} - {Bas:.4g}) /"
         " (1 + 10^(({logEC50:.4g} - x) x {Hill:.3g}))",
-        writing=_swap_plateaus),
+        writing=_swap_plateaus, ordered=True),
+    "hill5": Model(
+        "hill5", "Dose-réponse 5PL asymétrique (X linéaire)", _hill5,
+        ["Bas", "Haut", "EC50", "Hill", "S"], None,
+        "y = {Bas:.4g} + ({Haut:.4g} - {Bas:.4g}) /"
+        " (1 + (Xb/x)^{Hill:.3g})^{S:.3g}, EC50 = {EC50:.4g}",
+        bounds=([-np.inf, -np.inf, 1e-12, -np.inf, S_LOW],
+                [np.inf, np.inf, np.inf, np.inf, S_HIGH]),
+        ordered=True, starts=_starts5("hill4")),
+    "hill5_log": Model(
+        "hill5_log", "Dose-réponse 5PL asymétrique (X = log concentration)",
+        _hill5_log, ["Bas", "Haut", "logEC50", "Hill", "S"], None,
+        "y = {Bas:.4g} + ({Haut:.4g} - {Bas:.4g}) /"
+        " (1 + 10^((logXb - x) x {Hill:.3g}))^{S:.3g},"
+        " logEC50 = {logEC50:.4g}",
+        bounds=([-np.inf, -np.inf, -np.inf, -np.inf, S_LOW],
+                [np.inf, np.inf, np.inf, np.inf, S_HIGH]),
+        ordered=True, starts=_starts5("hill4_log")),
     "gaussian": Model(
         "gaussian", "Gaussienne", _gauss, ["Amplitude", "Mu", "Sigma",
                                              "Offset"],
@@ -214,6 +275,9 @@ class FitResult:
     pcov: object = None
     dof: int = 0
     x_range: tuple = ()
+    #: how the points were weighted; rmse is then on the weighted scale
+    weight: str = "none"
+    note: str = ""               # a fit that ran, but is to be read with care
 
     def summary_lines(self) -> list[str]:
         lines = [self.equation] if self.equation else []
@@ -256,9 +320,97 @@ def model_label(name: str) -> str:
     return model.label if model is not None else name
 
 
+#: 1/Y and 1/Y²: the variance of a point goes as this power of the curve.
+POWERS = {"none": 0, "y": 1, "y2": 2}
+
+
+class _CrossesZero(ValueError):
+    """The curve reaches zero, where a weight in 1/Y has no meaning."""
+
+
+def _optimise(model: Model, x, y, p0, sigma=None, full: bool = False):
+    """One least-squares fit from one start: the parameters, and with
+    `full` their covariance."""
+    if model.starts is None:
+        popt, pcov = curve_fit(model.func, x, y, p0=p0, maxfev=20000,
+                               bounds=model.bounds, sigma=sigma)
+    else:
+        low, high = (np.asarray(b, dtype=float) for b in model.bounds)
+        popt, pcov = curve_fit(model.func, x, y, p0=np.clip(p0, low, high),
+                               max_nfev=2000, bounds=model.bounds,
+                               sigma=sigma, x_scale="jac", ftol=1e-12,
+                               xtol=1e-12, gtol=1e-12)
+    return (popt, pcov) if full else popt
+
+
+def _best(model: Model, x, y, sigma=None, near=None):
+    """The best fit for these weights: (parameters, covariance)."""
+    if model.starts is None:
+        start = model.guess(x, y) if near is None else near
+        return _optimise(model, x, y, start, sigma, full=True)
+    best, failure = None, RuntimeError("")
+    for start in ([near] if near is not None else model.starts(x, y, sigma)):
+        try:
+            popt, pcov = _optimise(model, x, y, start, sigma, full=True)
+        except Exception as exc:
+            failure = exc
+            continue
+        # an asymmetric curve turned over is another curve, whose plateaus
+        # would carry the wrong names
+        if model.ordered and popt[0] > popt[1]:
+            continue
+        r = (y - model.func(x, *popt)) / (1.0 if sigma is None else sigma)
+        cost = float(np.sum(r ** 2))
+        if best is None or cost < best[0]:
+            best = (cost, popt, pcov)
+    if best is None:
+        raise failure
+    return best[1], best[2]
+
+
+def _solve(model: Model, x, y, weight: str = "none"):
+    """Fit, weighted if asked: (parameters, covariance, weights).
+
+    The weights come from the curve, which comes from the weights: the fit
+    is repeated, each time with the weights of the curve before, until the
+    curve no longer moves (iteratively reweighted least squares). The first
+    one has no weights, as in Prism.
+    """
+    popt, pcov = _best(model, x, y)
+    power = POWERS[weight]
+    if not power:
+        return *model.named(popt, pcov), np.ones_like(y)
+
+    def sigma_of(params, floor):
+        curve = np.abs(model.func(x, *params))
+        return np.clip(curve, floor * curve.max(), None) ** (power / 2)
+
+    # the unweighted curve may cross zero where the weighted one will not
+    sigma = sigma_of(popt, 1e-2)
+    popt, pcov = _best(model, x, y, sigma)
+    for _ in range(200):
+        before = model.func(x, *popt)
+        sigma = sigma_of(popt, 1e-6)
+        popt, pcov = _best(model, x, y, sigma, near=popt)
+        after = model.func(x, *popt)
+        if np.max(np.abs(after - before)) <= 1e-9 * np.max(np.abs(after)):
+            break
+    else:
+        raise RuntimeError(tr("la pondération ne se stabilise pas"))
+    curve = model.func(x, *popt)
+    if curve.min() <= 1e-6 * np.abs(curve).max() \
+            and curve.max() >= -1e-6 * np.abs(curve).max():
+        raise _CrossesZero(tr(
+            "la courbe atteint zéro ou change de signe : une pondération "
+            "par 1/Y n'a pas de sens"))
+    return *model.named(popt, pcov), 1.0 / sigma_of(popt, 0.0) ** 2
+
+
 def fit(x, y, model_name: str, n_points: int = 200,
-        extrapolate: bool = False) -> FitResult | None:
+        extrapolate: bool = False, weight: str = "none"
+        ) -> FitResult | None:
     """Fit `model_name` to (x, y). Returns None when the model is 'Aucun'."""
+    weight = FIT_WEIGHT.normalise(weight)
     model = MODELS.get(FIT_MODEL.normalise(model_name))
     if model is None or model.func is None:
         return None
@@ -278,10 +430,7 @@ def fit(x, y, model_name: str, n_points: int = 200,
                          np.array([]), ok=False, message=tr("scipy requis."))
 
     try:
-        p0 = model.guess(x, y)
-        popt, pcov = curve_fit(model.func, x, y, p0=p0, maxfev=20000,
-                               bounds=model.bounds)
-        popt, pcov = model.named(popt, pcov)
+        popt, pcov, w = _solve(model, x, y, weight)
     except Exception as exc:
         return FitResult(model_name, {}, {}, float("nan"), float("nan"),
                          float("nan"), int(x.size), "", np.array([]),
@@ -290,8 +439,9 @@ def fit(x, y, model_name: str, n_points: int = 200,
                                     ).format(error=exc))
 
     resid = y - model.func(x, *popt)
-    ss_res = float(np.sum(resid ** 2))
-    ss_tot = float(np.sum((y - y.mean()) ** 2))
+    # weighted, the horizontal line R2 compares with is weighted too
+    ss_res = float(np.sum(w * resid ** 2))
+    ss_tot = float(np.sum(w * (y - np.average(y, weights=w)) ** 2))
     r2 = 1.0 - ss_res / ss_tot if ss_tot > 0 else float("nan")
     dof = max(x.size - n_par, 1)
     r2_adj = 1.0 - (1.0 - r2) * (x.size - 1) / dof if np.isfinite(r2) else r2
@@ -323,19 +473,37 @@ def fit(x, y, model_name: str, n_points: int = 200,
         equation = model.equation
 
     extra = {}
-    if model.key == "hill4_log" and "logEC50" in params:
+    if "logEC50" in params:
         extra["EC50"] = float(10 ** params["logEC50"])
+    if "S" in params and params["Hill"]:
+        # named in the equation, and not the EC50 unless S = 1
+        shift = float(np.log10(np.expm1(np.log(2.0) / params["S"]))
+                      / params["Hill"])
+        if "logEC50" in params:
+            extra["logXb"] = params["logEC50"] + shift
+        else:
+            extra["Xb"] = params["EC50"] * 10 ** shift
     if model.key == "exp_decay" and params.get("k"):
         extra["Demi-vie"] = float(np.log(2) / params["k"])
     if model.key == "linear" and HAVE_SCIPY:
-        lr = sps.linregress(x, y)
-        extra["p (pente)"] = float(lr.pvalue)
-        extra["r Pearson"] = float(lr.rvalue)
+        if weight == "none":
+            lr = sps.linregress(x, y)
+            extra["p (pente)"] = float(lr.pvalue)
+            extra["r Pearson"] = float(lr.rvalue)
+        elif perr[0] > 0:
+            extra["p (pente)"] = float(2 * sps.t.sf(abs(popt[0] / perr[0]),
+                                                    dof))
+    note = ""
+    if "S" in params and not 1.01 * S_LOW < params["S"] < 0.99 * S_HIGH:
+        note = tr("Asymétrie S en limite de recherche : ces points ne la "
+                  "déterminent pas. Un modèle 4PL suffit sans doute, et les "
+                  "erreurs types ci-dessus ne sont pas fiables.")
 
     return FitResult(model_name, params, stderr, r2, r2_adj, rmse,
                      int(x.size), equation, xf, yf, ci_low, ci_high, extra,
                      popt=tuple(float(v) for v in popt), pcov=pcov, dof=dof,
-                     x_range=(float(x.min()), float(x.max())))
+                     x_range=(float(x.min()), float(x.max())), weight=weight,
+                     note=note)
 
 
 # --------------------------------------------------------------------------
@@ -420,8 +588,13 @@ def inverse(result: FitResult, y: float, replicates: float = 1,
         return found
     t = float(sps.t.ppf(0.975, result.dof))
     # a measurement scatters as the standards did about the curve: the
-    # residual variance of the fit, divided over the sample's replicates
-    measure = float(result.rmse) ** 2 / max(float(replicates), 1e-300)
+    # residual variance of the fit, divided over the sample's replicates -
+    # and, weighted, in proportion to the height of the curve there
+    unit = float(result.rmse) ** 2 / max(float(replicates), 1e-300)
+    power = POWERS[result.weight]
+
+    def measured(fx):
+        return unit * np.abs(fx) ** power if power else unit
 
     def curve_var(x):
         x = np.atleast_1d(np.asarray(x, dtype=float))
@@ -429,12 +602,13 @@ def inverse(result: FitResult, y: float, replicates: float = 1,
         return np.clip(np.einsum("ij,jk,ik->i", J, result.pcov, J), 0, None)
 
     def half(x):
-        return t * np.sqrt(curve_var(x) + measure)
+        return t * np.sqrt(curve_var(x) + measured(curve(x)))
 
     step = 1e-6 * max(abs(x), 1.0)
     slope = abs(float(curve(x + step) - curve(x - step))) / (2 * step)
     if slope > 0:
         own = float(curve_var(x)[0])
+        measure = float(measured(float(curve(x))))
         total = own + measure
         found.budget = {
             "sd_curve": np.sqrt(own) / slope,
@@ -499,18 +673,16 @@ def _points(x, y):
     return _canonical(x[keep], y[keep])
 
 
-def _free_fit(model: Model, x, y):
-    """One series on its own: (parameters, residual sum of squares)."""
-    p0 = model.guess(x[np.argsort(x)], y[np.argsort(x)])
-    popt, _ = curve_fit(model.func, x, y, p0=p0, maxfev=20000,
-                        bounds=model.bounds)
-    popt, _ = model.named(popt)
+def _free_fit(model: Model, x, y, weight: str = "none"):
+    """One series on its own: (parameters, residual sum of squares, weights),
+    the weights being those of the points in that sum."""
+    popt, _, w = _solve(model, x, y, weight)
     resid = y - model.func(x, *popt)
-    return popt, float(np.sum(resid ** 2))
+    return popt, float(np.sum(w * resid ** 2)), w
 
 
-def compare_fits(series: dict, model_name: str, shared: str
-                 ) -> FitComparison:
+def compare_fits(series: dict, model_name: str, shared: str,
+                 weight: str = "none") -> FitComparison:
     """Test whether `shared` (a parameter name, or ONE_CURVE) differs.
 
     `series` maps a label to its (x, y) points - every replicate as its own
@@ -546,12 +718,17 @@ def compare_fits(series: dict, model_name: str, shared: str
     labels = list(data)
     m = len(labels)
     try:
-        free = {label: _free_fit(model, *data[label]) for label in labels}
+        free = {label: _free_fit(model, *data[label],
+                                 FIT_WEIGHT.normalise(weight))
+                for label in labels}
     except Exception as exc:
         result.message = tr("Convergence impossible ({error})."
                             ).format(error=exc)
         return result
-    ss_free = sum(ss for _p, ss in free.values())
+    ss_free = sum(ss for _p, ss, _w in free.values())
+    # the same weights in both fits - those of the free curves: the two sums
+    # of squares are then measured alike, and the F test compares them
+    roots = {label: np.sqrt(free[label][2]) for label in labels}
     n_total = sum(data[label][0].size for label in labels)
     df_free = n_total - m * k
 
@@ -571,20 +748,21 @@ def compare_fits(series: dict, model_name: str, shared: str
 
     def residuals(theta):
         return np.concatenate([
-            data[label][1] - model.func(data[label][0], *params)
+            roots[label] * (data[label][1]
+                            - model.func(data[label][0], *params))
             for label, params in zip(labels, unpack(theta))])
 
     # The shared value must be the same thing in every series. Free to swap
     # its plateaus, a falling curve would "share" the slope of a rising one,
     # and the lower plateau of one series the upper one of another.
-    plateaus = model.writing is _swap_plateaus
+    steep = 100.0 * np.sqrt(n_total) * max(r.max() for r in roots.values())
 
     def written_as_named(theta):
-        if not plateaus:
+        if not model.ordered:
             return residuals(theta)
         crossed = [max(p[0] - p[1], 0.0) for p in unpack(theta)]
         return np.append(residuals(theta),
-                         100.0 * np.sqrt(n_total) * np.array(crossed))
+                         steep * np.array(crossed))
 
     # start from the free fits: the others where each series left them, the
     # common value at their mean - and again at each series' own value. The
@@ -642,19 +820,3 @@ def compare_fits(series: dict, model_name: str, shared: str
     result.n = {label: int(data[label][0].size) for label in labels}
     result.ok = True
     return result
-
-
-def correlation(x, y, method: str = "pearson") -> dict:
-    """Pearson/Spearman correlation, shown next to scatter plots."""
-    x = np.asarray(x, float)
-    y = np.asarray(y, float)
-    mask = np.isfinite(x) & np.isfinite(y)
-    x, y = x[mask], y[mask]
-    if not HAVE_SCIPY or x.size < 3:
-        return {}
-    if method == "spearman":
-        r, p = sps.spearmanr(x, y)
-        return {"rho": float(r), "p": float(p), "n": int(x.size)}
-    r, p = sps.pearsonr(x, y)
-    return {"r": float(r), "p": float(p), "n": int(x.size),
-            "r2": float(r) ** 2}

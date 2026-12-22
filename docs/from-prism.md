@@ -65,18 +65,22 @@ and **“Export CSV”** take out the table on screen.
 | Kruskal-Wallis + Dunn | “Kruskal-Wallis + Dunn” |
 | Comparison with a control (Dunnett) | “Dunnett (vs control)”, then **“Control”** |
 | Repeated-measures ANOVA | “Repeated-measures ANOVA” (Greenhouse-Geisser correction) |
+| Friedman + Dunn | “Friedman + Dunn”, with the **“Pairing”** column or in wide format; exact P value for small samples |
 | Two-way ANOVA | bars with **“Group by”** and **“Subgroup”**; **“Two-way ANOVA”** tab |
-| Multiple comparisons correction | **“Correction”**: Bonferroni, Holm, Benjamini-Hochberg (FDR) |
+| Multiple comparisons correction | **“Correction”**: Bonferroni, Šidák, Holm, Holm-Šidák, Benjamini-Hochberg (FDR) |
+| Multiple t tests (one per row), volcano plot | “Multiple t tests (volcano)” type; **“Multiple tests”** tab |
 | Outliers (Grubbs) | **“Outliers”** tab |
 | Contingency table (Fisher, chi-square) | “Contingency (counts)” type; odds ratio, relative risk and Cramér's V in the **“Effects”** tab |
 | Survival (Kaplan-Meier, log-rank) | “Survival (Kaplan-Meier)” type; median survival under **“Descriptive”** |
 | Nonlinear regression | **“Curve fitting”** section, **“Model”**; parameters, R² and errors in the **“Fits”** tab |
+| Asymmetric dose-response (5PL) | **“Model”**: “Asymmetric 5PL dose-response (linear X)” or “Asymmetric 5PL dose-response (X = log concentration)” |
+| Weight a fit (1/Y, 1/Y²) | **“Weighting”**, **“Curve fitting”** section |
 | Compare fits (F test) | **“Compare”**: “One curve for all series?” or a parameter (EC50…) |
 | Interpolate a standard curve | **“Quantify unknowns (rows without X)”**; **“Assay”** tab |
 | Area under curve | **“Area under the curve”** section; **“Areas”** tab |
 | ROC curve | “ROC curve (diagnosis)” type; **“ROC”** tab |
 | Bland-Altman | “Bland-Altman (agreement)” type; **“Effects”** tab |
-| Correlation | “Linear (y = ax + b)” fit: Pearson's r and the slope's P value under **“Fits”**; or a heat map of the correlations between columns |
+| Correlation (Pearson, Spearman) | scatter plot, **“Correlation”** in the **“Curve fitting”** section; **“Correlation”** tab; or a heat map of the correlations between columns |
 | Normalize, remove a baseline, transform | **“Data” ▸ “Transform data...”** |
 | Before-after graph | “Paired before-after” type |
 | Heat map | “Heat map” type |
@@ -116,14 +120,14 @@ So that you do not find out halfway through an analysis:
 - Column or Grouped tables entered with **upper and lower limits** are
   imported but not plotted yet (mean / SD, SEM or CV, with or without N,
   are);
-- no **Brown-Forsythe**, no **Friedman** test, no **Šidák** correction;
+- no **Brown-Forsythe** test;
 - no **mixed model** for incomplete repeated measures;
 - no **ROUT** method for outliers (Grubbs only);
 - no **Cox regression**;
-- no **five-parameter logistic (5PL)** model;
-- no **multiple t tests** (one test per row);
-- no **power analysis**;
-- no **Spearman** coefficient shown on its own.
+- **multiple tests**: unpaired t tests only, neither paired nor
+  Mann-Whitney;
+- **weighting** by 1/Y and 1/Y² only, neither 1/X nor 1/X²;
+- no **power analysis**.
 
 Missing something else, or is one of these essential to you?
 [Say so](https://github.com/Pierokarei/Plotea/issues/new/choose): that is

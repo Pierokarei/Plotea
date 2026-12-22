@@ -40,11 +40,11 @@ tout texte d'interface sans traduction.
 | | |
 |---|---|
 | **Import** | CSV, TSV, TXT (séparateur et décimale détectés), Excel `.xlsx` / `.xlsm` / `.xls` multi-feuilles, collage depuis Excel, **fichiers GraphPad Prism `.pzfx`** |
-| **Types de graphiques** | courbes, nuages de points, histogrammes, boxplots, violin plots, barres avec erreurs (simples et groupées à deux facteurs), **courbes de survie Kaplan-Meier**, **tableaux de contingence** (barres empilées en pourcentages ou en effectifs), **avant/après apparié** (une ligne par sujet), **Bland-Altman** (concordance de deux méthodes de mesure), **cartes de chaleur** (valeurs, scores z, matrice de corrélation, classification hiérarchique), **courbes ROC** (aire sous la courbe de DeLong, seuil optimal, comparaison de marqueurs) |
+| **Types de graphiques** | courbes, nuages de points, histogrammes, boxplots, violin plots, barres avec erreurs (simples et groupées à deux facteurs), **courbes de survie Kaplan-Meier**, **tableaux de contingence** (barres empilées en pourcentages ou en effectifs), **avant/après apparié** (une ligne par sujet), **Bland-Altman** (concordance de deux méthodes de mesure), **cartes de chaleur** (valeurs, scores z, matrice de corrélation, classification hiérarchique), **courbes ROC** (aire sous la courbe de DeLong, seuil optimal, comparaison de marqueurs), **volcan** (un test t par ligne : gènes, protéines) |
 | **Thématiques** | Nature, Science, Cell, PNAS, Minimal, Grayscale — typographie, largeur de colonne et palette conformes aux instructions aux auteurs |
 | **Export** | SVG, PDF, EPS (vectoriels, texte éditable) · PNG, TIFF, JPEG jusqu'à 1200 dpi (600 dpi par défaut) |
-| **Statistiques** | t de Student / Welch / apparié, Mann-Whitney, Wilcoxon, **ANOVA de Welch + Games-Howell ou Dunnett T3**, ANOVA + Tukey, Kruskal-Wallis, **Dunnett vs contrôle**, **ANOVA à mesures répétées** (avec correction de Greenhouse-Geisser), **log-rank** sur les courbes de survie, **test exact de Fisher et khi²** (avec ou sans correction de Yates) sur les tableaux de contingence, avec odds ratio, risque relatif et V de Cramér ; corrections Bonferroni / Holm / FDR ; **détection de valeurs aberrantes (Grubbs)** ; barres de significativité automatiques, y compris sur les barres groupées à deux facteurs |
-| **Ajustements** | linéaire, polynomial, exponentiel, logarithmique, puissance, Michaelis-Menten, Hill 4PL (dose-réponse), gaussienne, sigmoïde — ajustés sur chaque réplicat comme Prism, avec R², erreurs types et bande de confiance 95 % ; **comparaison de courbes** par le test F de Prism (« l'EC50 de A diffère-t-elle de celle de B ? », ou une seule courbe pour toutes les séries) ; **dosage sur gamme étalon** (ELISA, Bradford, qPCR) : concentration des échantillons inconnus avec IC 95 %, réplicats moyennés, facteur de dilution, sans extrapolation hors des étalons ; **aire sous la courbe** (méthode des trapèzes, ligne de base Y = 0, première valeur ou valeur fixée, erreur type de Bailer) avec une aire par sujet et comparaison des groupes en un clic |
+| **Statistiques** | t de Student / Welch / apparié, Mann-Whitney, Wilcoxon, **ANOVA de Welch + Games-Howell ou Dunnett T3**, ANOVA + Tukey, Kruskal-Wallis, **Dunnett vs contrôle**, **ANOVA à mesures répétées** (avec correction de Greenhouse-Geisser), **Friedman + Dunn** (p exact pour les petits effectifs), **tests t multiples** (un par ligne), **log-rank** sur les courbes de survie, **test exact de Fisher et khi²** (avec ou sans correction de Yates) sur les tableaux de contingence, avec odds ratio, risque relatif et V de Cramér ; corrections Bonferroni / Šidák / Holm / Holm-Šidák / FDR ; **corrélation de Pearson ou de Spearman** avec IC 95 % ; **détection de valeurs aberrantes (Grubbs)** ; barres de significativité automatiques, y compris sur les barres groupées à deux facteurs |
+| **Ajustements** | linéaire, polynomial, exponentiel, logarithmique, puissance, Michaelis-Menten, Hill 4PL et **5PL asymétrique** (dose-réponse), gaussienne, sigmoïde — ajustés sur chaque réplicat comme Prism, avec R², erreurs types et bande de confiance 95 % ; **pondération 1/Y ou 1/Y²** ; **comparaison de courbes** par le test F de Prism (« l'EC50 de A diffère-t-elle de celle de B ? », ou une seule courbe pour toutes les séries) ; **dosage sur gamme étalon** (ELISA, Bradford, qPCR) : concentration des échantillons inconnus avec IC 95 %, réplicats moyennés, facteur de dilution, sans extrapolation hors des étalons ; **aire sous la courbe** (méthode des trapèzes, ligne de base Y = 0, première valeur ou valeur fixée, erreur type de Bailer) avec une aire par sujet et comparaison des groupes en un clic |
 | **Figures composites** | plusieurs graphiques sur une même figure, grille au choix, lettres A/B/C automatiques, axes partageables |
 | **Transformations** | % du contrôle, normalisation 0-100, log10 / ln / log2, score z, soustraction de la ligne de base, rapport à une colonne, moyenne des réplicats |
 | **Projets** | fichiers `.plotea` contenant données + graphiques + figures composites, annuler/rétablir, styles réutilisables, export en lot, **copie de secours toutes les deux minutes** et récupération après incident, liste des projets récents |
@@ -372,12 +372,24 @@ Une ligne par élément (gène, échantillon…) nommée par « Grouper par », 
 colonne par condition cochée dans « Valeurs Y » — ou, en format long, les
 lignes dans « Grouper par » et les colonnes dans « Sous-groupe ». Les cases
 montrent les valeurs, le score z par ligne (l'usage pour l'expression
-génique) ou par colonne, ou la corrélation de Pearson entre colonnes ;
+génique) ou par colonne, ou la corrélation entre colonnes (Pearson ou
+Spearman) ;
 lignes et colonnes peuvent être réordonnées par classification
 hiérarchique pour rapprocher les profils semblables, et les arbres du
 regroupement (dendrogrammes) sont dessinés le long de la matrice. Échelle divergente
 centrée sur 0 pour les valeurs centrées, séquentielle sinon, lisibles par
 les daltoniens ; cases manquantes en gris.
+
+### Tests t multiples
+
+Pour un protéome, un transcriptome ou une série de dosages : le graphique
+**Volcan** fait un test t (Welch par défaut) par ligne entre deux conditions,
+corrige les p pour le nombre de lignes (Benjamini-Hochberg par défaut) et
+colore celles qui restent significatives, au-delà d'un effet minimal si vous
+en fixez un. Une ligne par gène et une colonne par réplicat, nommées `KO_1`,
+`KO_2`, `WT_1`… ; ou, en format long, le gène dans « Grouper par » et la
+condition dans « Sous-groupe ». Le tableau complet est dans l'onglet **Tests
+multiples** ; exemple « Protéome ».
 
 ### Comparer des courbes ajustées
 
@@ -400,8 +412,11 @@ facultatives donnent le nom des échantillons et leur facteur de dilution.
 Les réplicats d'un échantillon sont moyennés, la concentration lue sur la
 courbe puis multipliée par la dilution, avec son IC 95 %, qui combine
 l'incertitude de la courbe et la dispersion des mesures répétées de
-l'échantillon (variance supposée constante sur la gamme ; plus il y a de
-réplicats, plus il se resserre). Rien n'est extrapolé : un
+l'échantillon (plus il y a de réplicats, plus il se resserre). Cette
+dispersion est supposée constante sur la gamme ; quand elle augmente avec le
+signal, comme souvent pour un ELISA, choisissez la **Pondération** 1/Y² :
+les échantillons faibles y gagnent un intervalle juste et bien plus étroit.
+Une gamme dissymétrique s'ajuste mieux par un 5PL. Rien n'est extrapolé : un
 échantillon au-delà des étalons est rapporté « Au-dessus de la gamme
 (> 1000) » ou « Sous la gamme (< 7.8) ». Résultats dans l'onglet **Dosage** ;
 exemple « Dosage ELISA (gamme étalon) ».
@@ -548,8 +563,8 @@ publié) et le test qui vérifie que Plotea la calcule correctement.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # série rapide, sans fenêtre : 829 tests, ~1 min 30
-pytest                      # 1145 tests, environ 8 minutes
+pytest -m "not gui"         # série rapide, sans fenêtre : 899 tests, ~1 min 30
+pytest                      # 1218 tests, environ 8 minutes
 pytest tests/test_anova.py  # une seule suite
 pytest -k paired            # un seul sujet (les tests appariés)
 ```
@@ -566,6 +581,9 @@ avant chaque commit, et la CI lance toujours la suite complète.
 | `test_contingency.py` | Fisher, khi², odds ratio et risque relatif, vérifiés sur des résultats publiés |
 | `test_layout.py` | noms de groupes sans chevauchement, police du journal et texte éditable dans les fichiers exportés |
 | `test_performance.py` | rien n'est calculé ni réécrit deux fois, et la moindre valeur changée l'est toujours ; enregistrement interrompu sans perte |
+| `test_ranks.py` | Friedman et Spearman : p exact contre le dénombrement complet et les tables de 1937, corrections de Šidák |
+| `test_multiple.py` | tests t multiples : chaque ligne contre SciPy, fausses découvertes simulées, volcan, 20 000 lignes |
+| `test_fit_weights.py` | 5PL et pondération 1/Y² : équation de Prism, moindres carrés pondérés résolus à la main, couverture des dosages |
 | `test_fit_names.py` | paramètres ajustés : « Bas » est le plateau inférieur, même quand la courbe descend, et c'est lui que l'on compare |
 | `test_fit_compare.py` | comparaison de courbes, vérifiée contre l'analyse de covariance et sur son taux de fausses alertes |
 | `test_methods.py` | paragraphe Méthodes : le test nommé est celui qui a tourné, les deux langues se correspondent |

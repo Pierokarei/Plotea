@@ -75,7 +75,9 @@ plusieurs facteurs ou plusieurs temps : aucun test n'est lancé.
 t de Student, de Welch et apparié, Mann-Whitney, Wilcoxon apparié ; ANOVA à
 un facteur et Tukey HSD (Tukey-Kramer pour des effectifs inégaux) ;
 Kruskal-Wallis et Dunn (Dunn, *Technometrics* 1964) ; Dunnett contre un
-contrôle (Dunnett, *JASA* 1955).
+contrôle (Dunnett, *JASA* 1955) ; Friedman (*JASA* 1937) et Dunn sur les
+rangs de chaque sujet, le p de Friedman étant dénombré tant que les ordres
+possibles peuvent l'être, approché par le khi² au-delà.
 
 | Ce qui est vérifié | Comment | Test |
 |---|---|---|
@@ -89,6 +91,9 @@ contrôle (Dunnett, *JASA* 1955).
 | Kruskal-Wallis + Dunn fait bien Dunn, pas Mann-Whitney | calcul indépendant | `test_advanced_stats.py::test_kruskal_dunn_runs_dunn_not_mann_whitney` |
 | Dunnett = `scipy.stats.dunnett`, contre le seul contrôle | calcul indépendant | `test_advanced_stats.py::test_dunnett_matches_scipy_and_compares_only_with_the_control` |
 | Dunnett donne le même résultat à chaque affichage | comportement | `test_advanced_stats.py::test_dunnett_gives_the_same_answer_twice` |
+| Friedman : p des tables de 1937 | données publiées | `test_ranks.py::test_friedman_gives_the_tabulated_p_values` |
+| Friedman : p exact = dénombrement de tous les ordres, ex æquo compris | calcul indépendant | `test_ranks.py::test_friedman_counts_every_arrangement` |
+| Dunn après Friedman = son z de manuel | calcul indépendant | `test_ranks.py::test_dunn_after_friedman_is_its_textbook_z` |
 
 ## Moyennes déjà calculées (moyenne, SD, n)
 
@@ -106,13 +111,15 @@ nombres, et refuse ceux qui demandent les mesures.
 
 ## Corrections des comparaisons multiples
 
-Bonferroni, Holm (Holm, *Scand J Stat* 1979) et Benjamini-Hochberg
-(Benjamini et Hochberg, *JRSS B* 1995).
+Bonferroni, Šidák (*JASA* 1967), Holm (Holm, *Scand J Stat* 1979),
+Holm-Šidák et Benjamini-Hochberg (Benjamini et Hochberg, *JRSS B* 1995).
 
 | Ce qui est vérifié | Comment | Test |
 |---|---|---|
 | L'exemple de l'article de 1995 : 3 rejets pour Bonferroni et Holm, 4 pour Benjamini-Hochberg | données publiées | `test_validation.py::test_the_published_example_rejects_what_the_paper_says` |
 | Chaque correction calculée à la main | calcul indépendant | `test_validation.py::test_each_correction_follows_its_definition` |
+| Šidák et Holm-Šidák calculés à la main | calcul indépendant | `test_ranks.py::test_sidak_and_holm_sidak_follow_their_definitions` |
+| Šidák : 5 % d'erreur sur l'ensemble de tests indépendants | simulation | `test_ranks.py::test_sidak_holds_the_family_error_rate` |
 
 ## ANOVA à deux facteurs et à mesures répétées
 
@@ -165,7 +172,10 @@ odds ratio (Woolf) et risque relatif (Katz) avec leurs IC 95 %, V de Cramér.
 Moindres carrés (linéaires et non linéaires), bande de confiance par la
 méthode delta ; comparaison de courbes par le test F des sommes de carrés
 supplémentaires (Motulsky et Christopoulos, *Fitting models to biological
-data*, 2004).
+data*, 2004). Modèle 5PL (Richards) dans l'écriture de Prism.
+Pondération en 1/Y ou 1/Y², Y étant celui de la courbe, par repondérations
+successives jusqu'à stabilité ; un logiciel qui minimise directement l'écart
+relatif peut donner des paramètres légèrement différents.
 
 | Ce qui est vérifié | Comment | Test |
 |---|---|---|
@@ -175,13 +185,18 @@ data*, 2004).
 | Sans différence réelle, environ 5 % de fausses alertes | simulation | `test_fit_compare.py::test_when_nothing_differs_it_cries_wolf_about_five_percent_of_the_time` |
 | « Bas » est le plateau inférieur et la pente est négative quand la courbe descend ; comparer « Bas » compare bien les planchers | calcul indépendant | `test_fit_names.py::test_each_error_goes_with_its_own_parameter`, `test_fit_names.py::test_the_plateau_asked_about_is_the_one_compared` |
 | Chaque réplicat compte, pas seulement les moyennes | comportement | `test_fit_compare.py::test_every_replicate_is_compared_not_the_means` |
+| 5PL : l'équation de Prism, l'EC50 à mi-hauteur quelle que soit l'asymétrie | calcul indépendant | `test_fit_weights.py::test_the_equation_is_the_one_prism_writes` |
+| 5PL sans asymétrie = 4PL, et jamais moins bon ajustement | identité | `test_fit_weights.py::test_without_asymmetry_it_is_the_4pl`, `test_fit_weights.py::test_it_finds_the_curve_and_never_fits_worse_than_the_4pl` |
+| Droite pondérée en 1/Y ou 1/Y² = moindres carrés pondérés résolus à la main | calcul indépendant | `test_fit_weights.py::test_a_weighted_line_is_weighted_least_squares` |
+| Comparer des courbes pondérées : environ 5 % de fausses alertes | simulation | `test_fit_weights.py::test_weighted_curves_are_compared_at_the_right_rate` |
 
 ## Dosage sur gamme étalon
 
 Concentration lue sur la courbe ajustée ; intervalle à 95 % qui combine
 l'incertitude de la courbe et la dispersion des mesures de l'échantillon
 (intervalle de calibration classique : Draper et Smith, *Applied Regression
-Analysis* ; ISO 11843-2), en supposant une variance constante.
+Analysis* ; ISO 11843-2). La variance est supposée constante, ou
+proportionnelle à Y ou à Y² selon la pondération choisie.
 
 | Ce qui est vérifié | Comment | Test |
 |---|---|---|
@@ -190,6 +205,32 @@ Analysis* ; ISO 11843-2), en supposant une variance constante.
 | Sur un 4PL, l'intervalle couvre la vraie concentration environ 95 fois sur 100 | simulation | `test_standard_curve.py::test_the_interval_covers_the_true_concentration` |
 | Le 4PL inversé à la main | calcul indépendant | `test_standard_curve.py::test_the_4pl_is_solved_for_x` |
 | Rien n'est extrapolé hors de la gamme | comportement | `test_standard_curve.py::test_nothing_is_extrapolated_beyond_the_standards` |
+| Dispersion proportionnelle au signal : pondéré en 1/Y², l'intervalle d'un échantillon faible couvre environ 95 fois sur 100 et reste étroit | simulation | `test_fit_weights.py::test_a_low_sample_gets_a_true_and_narrow_interval` |
+
+## Corrélation
+
+r de Pearson et ρ de Spearman, calculés sur chaque réplicat ; intervalle à
+95 % par la transformation de Fisher (variance de Bonett et Wright,
+*Psychometrika* 2000, pour Spearman, à partir de 11 points). Jusqu'à 12
+points, le p de Spearman est dénombré sur toutes les permutations.
+
+| Ce qui est vérifié | Comment | Test |
+|---|---|---|
+| Spearman : p exact = toutes les permutations, ex æquo compris | calcul indépendant | `test_ranks.py::test_spearman_counts_every_permutation` |
+| Au-delà, p et r de SciPy, intervalle de Pearson compris | calcul indépendant | `test_ranks.py::test_more_points_follow_scipy` |
+| L'intervalle de Spearman couvre environ 95 fois sur 100 | simulation | `test_ranks.py::test_spearmans_interval_covers_and_is_not_given_below_eleven` |
+
+## Tests t multiples
+
+Un test t par ligne (Welch ou Student), les p corrigés pour le nombre de
+lignes réellement testées ; le graphique montre le p non corrigé, les
+couleurs suivent le p corrigé.
+
+| Ce qui est vérifié | Comment | Test |
+|---|---|---|
+| Chaque ligne = `scipy.stats.ttest_ind` sur cette ligne seule | calcul indépendant | `test_multiple.py::test_each_row_gets_the_test_it_would_have_alone` |
+| Une ligne sans test est dite, et ne compte pas dans la correction | comportement | `test_multiple.py::test_a_row_without_a_test_is_said_and_not_counted` |
+| Au plus 5 % de fausses découvertes parmi les lignes retenues | simulation | `test_multiple.py::test_false_discoveries_stay_where_they_were_put` |
 
 ## Aire sous la courbe
 
@@ -231,7 +272,7 @@ Biais, limites d'agrément à 95 % et leurs IC (Bland et Altman, *Lancet*
 
 ## Cartes de chaleur
 
-Scores z par ligne ou par colonne, corrélation de Pearson, classification
+Scores z par ligne ou par colonne, corrélation de Pearson ou de Spearman, classification
 hiérarchique (lien moyen, distance euclidienne, ordre optimal des
 feuilles).
 
@@ -239,6 +280,7 @@ feuilles).
 |---|---|---|
 | Chaque ligne centrée et réduite | calcul indépendant | `test_heatmap.py::test_each_row_scaled_to_mean_0_and_sd_1` |
 | Matrice de corrélation = celle de pandas | calcul indépendant | `test_heatmap.py::test_the_correlation_matrix_is_pearsons` |
+| Matrice de Spearman = `scipy.stats.spearmanr` | calcul indépendant | `test_ranks.py::test_a_heat_map_of_spearman_coefficients` |
 | La classification rapproche les gènes qui répondent de la même façon | comportement | `test_heatmap.py::test_clustering_puts_genes_that_answer_alike_together` |
 
 ## Paragraphe Méthodes
@@ -296,7 +338,11 @@ puis mis en place d'un seul coup ; la version remplacée est conservée.
   des données mal conditionnées, un minimum local reste possible. Le R², les résidus et la courbe tracée permettent de s'en
   apercevoir.
 - L'intervalle du dosage suppose une variance constante le long de la
-  courbe ; une pondération en 1/Y² n'est pas encore proposée.
+  courbe, sauf pondération : si la dispersion augmente avec le signal,
+  choisissez 1/Y² ; Plotea ne le décide pas à votre place.
+- Un 5PL demande des points sur toute la courbe : pente et asymétrie se
+  compensent, et Plotea signale quand les données ne déterminent pas
+  l'asymétrie.
 - Les tests ne remplacent pas la vérification d'un plan expérimental :
   Plotea calcule ce qu'on lui demande sur les données qu'on lui donne.
 

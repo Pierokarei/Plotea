@@ -102,6 +102,7 @@ PLOT_TYPE = Enum("plot_type", [
     ("bland_altman", "Bland-Altman (concordance)"),
     ("heatmap", "Carte de chaleur"),
     ("roc", "Courbe ROC (diagnostic)"),
+    ("volcano", "Tests t multiples (volcan)"),
 ])
 
 #: What the cells of a heat map show.
@@ -110,6 +111,7 @@ HEAT_VALUES = Enum("heat_values", [
     ("z_rows", "Score z par ligne"),
     ("z_columns", "Score z par colonne"),
     ("correlation", "Corrélation entre colonnes (Pearson)"),
+    ("spearman", "Corrélation entre colonnes (Spearman)"),
 ])
 
 #: Colour scales of a heat map. "auto" diverges around 0 when the values
@@ -199,6 +201,7 @@ STATS_TEST = Enum("stats_test", [
     ("kruskal_dunn", "Kruskal-Wallis + Dunn"),
     ("dunnett", "Dunnett (vs contrôle)"),
     ("rm_anova", "ANOVA à mesures répétées"),
+    ("friedman", "Friedman + Dunn"),
 ], legacy={"Auto": "auto"})
 
 #: How the groups relate - declared, since the data cannot say it.
@@ -246,6 +249,8 @@ CORRECTION = Enum("stats_correction", [
     ("none", "Aucune"),
     ("bonferroni", "Bonferroni"),
     ("holm", "Holm"),
+    ("sidak", "Šidák"),
+    ("holm_sidak", "Holm-Šidák"),
     ("fdr_bh", "Benjamini-Hochberg (FDR)"),
 ])
 
@@ -261,6 +266,8 @@ FIT_MODEL = Enum("fit_model", [
     ("michaelis", "Michaelis-Menten"),
     ("hill4", "Dose-réponse 4PL (X linéaire)"),
     ("hill4_log", "Dose-réponse 4PL (X = log concentration)"),
+    ("hill5", "Dose-réponse 5PL asymétrique (X linéaire)"),
+    ("hill5_log", "Dose-réponse 5PL asymétrique (X = log concentration)"),
     ("gaussian", "Gaussienne"),
     ("sigmoid", "Sigmoïde logistique"),
 ], legacy={
@@ -271,6 +278,33 @@ FIT_MODEL = Enum("fit_model", [
     "Dose-réponse 4PL": "hill4", "Dose-réponse log": "hill4_log",
     "Gaussienne": "gaussian", "Sigmoïde": "sigmoid",
 })
+
+#: How much a point counts in a fit. Y is the curve's, as in Prism: weighting
+#: by the measured Y would trust most the points that fell low by chance.
+FIT_WEIGHT = Enum("fit_weight", [
+    ("none", "Aucune"),
+    ("y", "1/Y"),
+    ("y2", "1/Y² (écart relatif)"),
+])
+
+#: Coefficient of correlation written beside a cloud of points.
+CORRELATION = Enum("correlation", [
+    ("none", "Aucune"),
+    ("pearson", "Pearson (r)"),
+    ("spearman", "Spearman (ρ)"),
+])
+
+#: Test of each row when there are many.
+VOLCANO_TEST = Enum("volcano_test", [
+    ("welch", "t de Welch"),
+    ("student", "t de Student"),
+])
+
+#: What separates the two conditions, on the X axis of a volcano plot.
+VOLCANO_EFFECT = Enum("volcano_effect", [
+    ("difference", "Différence des moyennes"),
+    ("log2", "log2 du rapport des moyennes"),
+])
 
 SPAN = Enum("span", [
     ("single", "Colonne simple"),
@@ -334,6 +368,11 @@ SPEC_FIELDS = {
     "point_style": POINT_STYLE,
     "fit_model": FIT_MODEL,
     "fit_equation_loc": EQUATION_LOC,
+    "fit_weight": FIT_WEIGHT,
+    "correlation": CORRELATION,
+    "volcano_test": VOLCANO_TEST,
+    "volcano_effect": VOLCANO_EFFECT,
+    "volcano_correction": CORRECTION,
     "stats_test": STATS_TEST,
     "design": DESIGN,
     "posthoc": POSTHOC,

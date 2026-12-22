@@ -19,13 +19,14 @@ except Exception:                                     # pragma: no cover
     HAVE_SCIPY = False
 
 from ..i18n import tr
+from . import ranks
 from .enums import CORRECTION, ERROR_TYPE, STATS_FORMAT, STATS_MODE, STATS_TEST
 
 TESTS = STATS_TEST.keys()
 CORRECTIONS = CORRECTION.keys()
 
 #: Tests that compare the same subjects twice; they need a pairing key.
-PAIRED_TESTS = {"paired_t", "wilcoxon", "rm_anova"}
+PAIRED_TESTS = {"paired_t", "wilcoxon", "rm_anova", "friedman"}
 
 #: Tests that only mean something against a designated control group.
 CONTROL_TESTS = {"dunnett"}
@@ -121,6 +122,12 @@ def cohens_d(a: np.ndarray, b: np.ndarray) -> float:
 # --------------------------------------------------------------------------
 # Multiplicity correction
 # --------------------------------------------------------------------------
+def _sidak(p: np.ndarray, count) -> np.ndarray:
+    """1 - (1 - p)^count, without losing the digits of a small p."""
+    with np.errstate(divide="ignore"):
+        return -np.expm1(count * np.log1p(-np.minimum(p, 1.0)))
+
+
 def adjust(pvals: list[float], method: str) -> list[float]:
     method = CORRECTION.normalise(method)
     p = np.asarray(pvals, dtype=float)
@@ -129,6 +136,8 @@ def adjust(pvals: list[float], method: str) -> list[float]:
         return list(p)
     if method == "bonferroni":
         return list(np.minimum(p * n, 1.0))
+    if method == "sidak":
+        return list(_sidak(p, n))
     order = np.argsort(p)
     out = np.empty(n, dtype=float)
     if method == "holm":
@@ -137,6 +146,10 @@ def adjust(pvals: list[float], method: str) -> list[float]:
             val = (n - rank) * p[idx]
             running = max(running, val)
             out[idx] = min(running, 1.0)
+        return list(out)
+    if method == "holm_sidak":
+        steps = _sidak(p[order], n - np.arange(n))
+        out[order] = np.maximum.accumulate(steps)
         return list(out)
     # Benjamini-Hochberg
     ranked = p[order]
@@ -445,6 +458,13 @@ def pairwise(groups: dict[str, np.ndarray], test: str = "auto",
         except Exception:
             pass
 
+    if test == "friedman":
+        out = dunn_paired(paired, pairs)
+        for comp, adjusted in zip(out, adjust([c.p for c in out],
+                                              correction)):
+            comp.p_adj = adjusted
+        return out
+
     if test == "rm_anova":
         test = "paired_t"        # the omnibus is elsewhere; pairs are paired t
 
@@ -495,6 +515,35 @@ def dunn(groups: dict[str, np.ndarray], pairs: list) -> list[Comparison]:
         p = float(2 * sps.norm.sf(abs(z)))
         out.append(Comparison(a, b, float(z), p, p, "Dunn", size[a], size[b],
                               cohens_d(groups[a], groups[b])))
+    return out
+
+
+def friedman(paired: dict) -> dict:
+    """Friedman's test on the subjects measured in every condition."""
+    _conditions, _subjects, grid = complete_cases(paired)
+    return ranks.friedman(grid)
+
+
+def dunn_paired(paired: dict, pairs: list) -> list[Comparison]:
+    """Dunn's test after Friedman's: the values are ranked within each
+    subject, and the difference of two mean ranks is a z whose variance
+    allows for ties. Raw p-values: the caller corrects them.
+    """
+    conditions, _subjects, grid = complete_cases(paired)
+    found = ranks.friedman(grid)
+    if not found["mean_ranks"]:
+        return []
+    mean = dict(zip(conditions, found["mean_ranks"]))
+    column = {c: grid[:, i] for i, c in enumerate(conditions)}
+    n, variance = found["n"], found["variance"]
+    out = []
+    for a, b in pairs:
+        if a not in mean or b not in mean:
+            continue
+        z = (mean[a] - mean[b]) / np.sqrt(variance) if variance > 0 else 0.0
+        p = float(2 * sps.norm.sf(abs(z)))
+        out.append(Comparison(a, b, float(z), p, p, "Dunn", n, n,
+                              cohens_d(column[a], column[b])))
     return out
 
 

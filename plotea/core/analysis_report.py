@@ -24,7 +24,16 @@ from matplotlib.figure import Figure
 
 from ..i18n import language, tr
 from . import export, panel, plotting, report, results
-from .enums import CORRECTION, DESIGN, STATS_MODE, STATS_TEST, SUMMARY_KIND
+from .enums import (
+    CORRECTION,
+    DESIGN,
+    FIT_WEIGHT,
+    STATS_MODE,
+    STATS_TEST,
+    SUMMARY_KIND,
+    VOLCANO_EFFECT,
+    VOLCANO_TEST,
+)
 from .methods import SELF_CORRECTING, methods_text
 from .plotspec import PLOT_TYPES, PlotSpec
 from .themes import get_theme
@@ -100,7 +109,7 @@ def _table(rows: list[dict], strong: str = "") -> str:
     keys = list(rows[0])
     lines = ["<tr>" + "".join(f"<th>{escape(tr(k))}</th>" for k in keys)
              + "</tr>"]
-    for row in rows:
+    for row in rows[:MAX_ROWS]:
         cells = []
         for key in keys:
             value = row.get(key)
@@ -110,7 +119,12 @@ def _table(rows: list[dict], strong: str = "") -> str:
             side = ' align="right"' if isinstance(value, (int, float)) else ""
             cells.append(f"<td{side}>{text}</td>")
         lines.append("<tr>" + "".join(cells) + "</tr>")
-    return _framed(lines)
+    more = "" if len(rows) <= MAX_ROWS else (
+        '<p class="quiet">' + escape(tr(
+            "Les {shown} premières lignes sur {count} : le tableau entier "
+            "s'exporte depuis le panneau Analyses.").format(
+                shown=MAX_ROWS, count=len(rows))) + "</p>")
+    return _framed(lines) + more
 
 
 def _framed(lines: list[str]) -> str:
@@ -135,10 +149,21 @@ def settings(spec: PlotSpec, info) -> list[tuple[str, str]]:
     if t != "survival":
         pairs.append((tr("Valeurs Y"), ", ".join(spec.y)))
     pairs.append((tr("Grouper par"), spec.group))
-    if t in ("bar", "contingency", "heatmap"):
+    if t in ("bar", "contingency", "heatmap", "volcano"):
         pairs.append((tr("Sous-groupe"), spec.subgroup))
     if spec.is_xy:
         pairs.append((tr("Colonnes d'erreur"), ", ".join(spec.error_cols)))
+        if info.fits and spec.fit_weight != "none":
+            pairs.append((tr("Pondération"),
+                          tr(FIT_WEIGHT.label(spec.fit_weight))))
+    if t == "volcano":
+        pairs += [(tr("Test"), tr(VOLCANO_TEST.label(spec.volcano_test))),
+                  (tr("Correction"),
+                   tr(CORRECTION.label(spec.volcano_correction))),
+                  (tr("Effet montré"),
+                   tr(VOLCANO_EFFECT.label(spec.volcano_effect))),
+                  (tr("Effet minimal"),
+                   f"{spec.volcano_min:g}" if spec.volcano_min else "")]
     if t == "survival":
         pairs.append((tr("Événement (1/0)"), spec.event_col))
     if spec.uses_summary:

@@ -9,11 +9,13 @@ import math
 
 from ..i18n import tr
 from . import fitting, plotting
+from .enums import FIT_WEIGHT
 
 #: Columns whose values are Plotea's own words (test names, ANOVA sources)
 #: rather than the user's: only these are translated. A group the user named
 #: "Contrôle" stays "Contrôle" whatever the interface language.
-VOCABULARY = ("Test", "Source", "Mesure")
+VOCABULARY = ("Test", "Source", "Mesure", "Sens", "Coefficient",
+              "Calcul de p")
 
 
 def shown(value, key: str) -> str:
@@ -67,6 +69,8 @@ def tables(info) -> list[tuple[str, list[dict], str]]:
              ("Dosage", info.interpolations, ""),
              ("Aires", info.aucs, ""),
              ("ROC", info.rocs, "p (AUC = 0,5)"),
+             ("Corrélation", info.correlations, "p"),
+             ("Tests multiples", info.multiple, "p ajusté"),
              ("Aberrantes", info.outliers, "p")]
     return [(title, list(rows), key) for title, rows, key in every if rows]
 
@@ -101,6 +105,21 @@ def headline(info, spec=None) -> list[str]:
             head.append(f"{tr(name)}: p = {p:.4g}")
         else:
             head.append(f"{tr(name)}: stat = {stat:.4g}, p = {p:.4g}")
+    ranked = getattr(info, "friedman", None) or {}
+    if ranked:
+        head.append((tr("{n} sujets complets, p exact") if ranked["exact"]
+                     else tr("{n} sujets complets, p approché (khi²)")
+                     ).format(n=ranked["n"]))
+    many = getattr(info, "volcano", None) or {}
+    if many:
+        head.append(tr("{tested} lignes testées, {kept} retenues : {up} en "
+                       "hausse et {down} en baisse ({b} contre {a})").format(
+                           tested=many["tested"], up=many["up"],
+                           down=many["down"], kept=many["up"] + many["down"],
+                           a=many["conditions"][0], b=many["conditions"][1]))
+    related = list(getattr(info, "correlations", []) or [])
+    head += [plotting.correlation_line(row, len(related) > 1)
+             for row in related[:3]]
     agreement = getattr(info, "bland_altman", None) or {}
     if agreement.get("n", 0) >= 3:
         head.append(tr("Biais {bias:.3g} ; limites d'agrément {low:.3g} "
@@ -169,10 +188,20 @@ def fit_blocks(info) -> list[str]:
         model = tr(fitting.model_label(res.model))
         lines = [f"=== {label} - {model} ==="]
         lines += res.summary_lines()
-        lines.append(tr("R2 ajusté = {r2:.4f}    RMSE = {rmse:.4g}"
-                        ).format(r2=res.r2_adj, rmse=res.rmse))
+        if res.weight == "y2":
+            lines.append(tr("R2 ajusté = {r2:.4f}    écart relatif = {cv:.3g} "
+                            "%").format(r2=res.r2_adj, cv=100 * res.rmse))
+        else:
+            lines.append(tr("R2 ajusté = {r2:.4f}    RMSE = {rmse:.4g}"
+                            ).format(r2=res.r2_adj, rmse=res.rmse))
+        if res.weight != "none":
+            lines.append(tr("Pondération : {weight}, R2 et écart compris"
+                            ).format(weight=tr(FIT_WEIGHT.label(
+                                res.weight))))
         for k, v in res.extra.items():
             lines.append(f"{tr(k)} = {v:.4g}")
+        if res.note:
+            lines.append(res.note)
         blocks.append("\n".join(lines))
     if comparison is not None:
         blocks.append(comparison_block(comparison))

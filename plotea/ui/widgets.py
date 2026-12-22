@@ -202,6 +202,20 @@ def make_icon(name: str, color: str = "", size: int = 22) -> QIcon:
         p.drawPolyline(QPolygonF([
             QPointF(m, s - m), QPointF(m, s * 0.46), QPointF(s * 0.22, m * 1.9),
             QPointF(s * 0.48, m * 1.2), QPointF(s - m, m)]))
+    elif name == "volcano":
+        # two plumes rising on either side of a quiet base
+        p.setPen(Qt.PenStyle.NoPen)
+        quiet = QColor(col)
+        quiet.setAlphaF(0.40)
+        for tone, spots in ((quiet, ((0.42, 0.84), (0.50, 0.88), (0.58, 0.83),
+                                     (0.46, 0.72), (0.55, 0.73))),
+                            (col, ((0.32, 0.58), (0.24, 0.42), (0.17, 0.24),
+                                   (0.68, 0.60), (0.76, 0.40),
+                                   (0.84, 0.20)))):
+            p.setBrush(tone)
+            for x, y in spots:
+                p.drawEllipse(QPointF(s * x, s * y), 1.7, 1.7)
+        p.setBrush(Qt.BrushStyle.NoBrush)
     elif name == "bland_altman":
         # scattered points around a bias line, between two dashed limits
         p.drawLine(QPointF(m, s * 0.50), QPointF(s - m, s * 0.50))
@@ -276,7 +290,7 @@ PLOT_ICONS = {"line": "line", "scatter": "scatter", "histogram": "histogram",
               "box": "box", "violin": "violin", "bar": "bar",
               "survival": "survival", "contingency": "contingency",
               "paired": "paired", "bland_altman": "bland_altman",
-              "heatmap": "heatmap", "roc": "roc"}
+              "heatmap": "heatmap", "roc": "roc", "volcano": "volcano"}
 
 
 def tag_icon(target, name: str):

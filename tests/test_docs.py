@@ -102,11 +102,9 @@ def test_it_describes_the_version_people_have():
 def test_what_it_says_is_missing_is_still_missing():
     """If one of these arrives, the page must say so."""
     tests = {choice.key for choice in enums.STATS_TEST}
-    corrections = {choice.key for choice in enums.CORRECTION}
-    models = {choice.key for choice in enums.FIT_MODEL}
-    assert not {"friedman", "brown_forsythe"} & tests
-    assert "sidak" not in corrections
-    assert not {"hill5", "hill5_log"} & models
+    assert not {"brown_forsythe", "mixed_model"} & tests
+    assert enums.VOLCANO_TEST.keys() == ["welch", "student"]
+    assert enums.FIT_WEIGHT.keys() == ["none", "y", "y2"]
 
 
 def test_the_help_menu_opens_it_in_the_interface_language(window,

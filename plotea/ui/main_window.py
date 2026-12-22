@@ -38,6 +38,7 @@ from ..core import export as export_mod
 from ..core import project as project_mod
 from ..core.dataset import empty_dataset
 from ..core.history import Snapshot
+from ..core.multiple import condition_of
 from ..core.panel import Panel
 from ..core.plotspec import PlotSpec
 from ..core.project import Project, config_dir
@@ -704,6 +705,9 @@ class MainWindow(QMainWindow):
         if spec.plot_type == "roc":
             self._map_roc(spec, ds)
             return
+        if spec.plot_type == "volcano":
+            self._map_volcano(spec, ds)
+            return
         if spec.plot_type in ("paired", "bland_altman"):
             self._map_paired(spec, ds)
             if spec.plot_type == "bland_altman":
@@ -821,6 +825,22 @@ class MainWindow(QMainWindow):
             spec.group, spec.y = "", numeric[:2]
         spec.xlabel = spec.ylabel = ""
 
+    def _map_volcano(self, spec: PlotSpec, ds):
+        """A text of two conditions beside another naming the rows - or a
+        line per row, named by a text, and a column per replicate."""
+        numeric = [c for c in ds.numeric_columns()
+                   if not self._numbering(ds, c)]
+        categorical = ds.categorical_columns()
+        two = [c for c in categorical if ds.df[c].dropna().nunique() == 2]
+        names = [c for c in categorical if c not in two[:1]]
+        spec.volcano_ref = spec.xlabel = spec.ylabel = ""
+        if two and names and numeric:
+            spec.group, spec.subgroup = names[0], two[0]
+            spec.y = numeric[:1]
+        else:
+            spec.group = categorical[0] if categorical else ""
+            spec.subgroup, spec.y = "", numeric
+
     @staticmethod
     def _map_heatmap(spec: PlotSpec, ds):
         """Rows named by a text column, every numeric column a column - or,
@@ -926,6 +946,15 @@ class MainWindow(QMainWindow):
                        or bool(spec.group and spec.group not in cols)
                        or bool(spec.event_col
                                and spec.event_col not in cols))
+        if plot_type == "volcano" and ds is not None:
+            if spec.subgroup:
+                invalid = not (spec.group in cols and spec.subgroup in cols
+                               and spec.group != spec.subgroup and spec.y
+                               and set(spec.y) <= cols and ds.df[
+                                   spec.subgroup].dropna().nunique() == 2)
+            else:
+                invalid = not (set(spec.y) <= cols and len(
+                    {condition_of(c) for c in spec.y}) == 2)
         if plot_type == "heatmap" and ds is not None:
             # numbers to show: checked columns, or a long table's two texts
             long = (spec.group in cols and spec.subgroup in cols
@@ -1476,6 +1505,8 @@ class MainWindow(QMainWindow):
         self.inspector.set_group_labels([str(g) for g in info.groups])
         if spec.plot_type == "roc":
             self.inspector.set_roc_classes(list(info.roc_classes))
+        if spec.plot_type == "volcano" and info.volcano:
+            self.inspector.set_conditions(list(info.volcano["conditions"]))
         self.stats_panel.update_from(info, spec)
         self.tabbar.setTabText(self.tabbar.currentIndex(), spec.name)
         self.data_panel.refresh_current_label()

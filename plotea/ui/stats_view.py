@@ -45,6 +45,11 @@ def _table() -> QTableWidget:
     return t
 
 
+#: Rows put on screen: a screen of twenty thousand genes would take seconds
+#: to fill at every touch. The rest is copied and exported all the same.
+MAX_SHOWN = 1000
+
+
 def _fill(table: QTableWidget, rows: list[dict], highlight: str = ""):
     table.clear()
     if not rows:
@@ -52,6 +57,7 @@ def _fill(table: QTableWidget, rows: list[dict], highlight: str = ""):
         table.setColumnCount(0)
         return
     cols = list(rows[0])
+    rows = rows[:MAX_SHOWN]
     table.setColumnCount(len(cols))
     table.setRowCount(len(rows))
     table.setHorizontalHeaderLabels([tr(c) for c in cols])
@@ -127,6 +133,8 @@ class StatsPanel(QWidget):
         self.assay = _table()
         self.areas = _table()
         self.roc = _table()
+        self.correlation = _table()
+        self.multiple = _table()
         self.tabs.addTab(self.desc, tr("Descriptives"))
         self.tabs.addTab(self._build_tests(), tr("Comparaisons"))
         self.tabs.addTab(self.anova, tr("ANOVA 2 facteurs"))
@@ -134,6 +142,8 @@ class StatsPanel(QWidget):
         self.tabs.addTab(self.assay, tr("Dosage"))
         self.tabs.addTab(self.areas, tr("Aires"))
         self.tabs.addTab(self.roc, tr("ROC"))
+        self.tabs.addTab(self.correlation, tr("Corrélation"))
+        self.tabs.addTab(self.multiple, tr("Tests multiples"))
         self.tabs.addTab(self.outliers, tr("Aberrantes"))
         self.tabs.addTab(self.effects, tr("Effets"))
         self.tabs.addTab(self._build_methods(), tr("Méthodes"))
@@ -173,12 +183,15 @@ class StatsPanel(QWidget):
         self._assay_rows: list[dict] = []
         self._area_rows: list[dict] = []
         self._roc_rows: list[dict] = []
+        self._correlation_rows: list[dict] = []
+        self._multiple_rows: list[dict] = []
         self._info, self._spec = None, None
         self.tabs.setTabVisible(2, False)
         self.tabs.setTabVisible(self.tabs.indexOf(self.effects), False)
         self.tabs.setTabVisible(self.tabs.indexOf(self.assay), False)
         self.tabs.setTabVisible(self.tabs.indexOf(self.areas), False)
-        self.tabs.setTabVisible(self.tabs.indexOf(self.roc), False)
+        for table in (self.roc, self.correlation, self.multiple):
+            self.tabs.setTabVisible(self.tabs.indexOf(table), False)
 
     # ------------------------------------------------------------------
     def _build_tests(self) -> QWidget:
@@ -298,8 +311,21 @@ class StatsPanel(QWidget):
         _fill(self.roc, self._roc_rows, highlight="p (AUC = 0,5)")
         self.tabs.setTabVisible(self.tabs.indexOf(self.roc),
                                 bool(self._roc_rows))
+        self._correlation_rows = list(info.correlations)
+        _fill(self.correlation, self._correlation_rows, highlight="p")
+        self.tabs.setTabVisible(self.tabs.indexOf(self.correlation),
+                                bool(self._correlation_rows))
+        self._multiple_rows = list(info.multiple)
+        _fill(self.multiple, self._multiple_rows, highlight="p ajusté")
+        self.tabs.setTabVisible(self.tabs.indexOf(self.multiple),
+                                bool(self._multiple_rows))
 
         head = results.headline(info, spec)
+        if len(self._multiple_rows) > MAX_SHOWN:
+            head.append(tr("{shown} lignes affichées sur {count} : « Copier » "
+                           "et « Exporter CSV » les donnent toutes").format(
+                               shown=MAX_SHOWN,
+                               count=len(self._multiple_rows)))
         self.header.setText("   |   ".join(head) if head
                             else tr("Aucune analyse à afficher"))
 
@@ -322,7 +348,9 @@ class StatsPanel(QWidget):
                 id(self.effects): self._effect_rows,
                 id(self.assay): self._assay_rows,
                 id(self.areas): self._area_rows,
-                id(self.roc): self._roc_rows}.get(
+                id(self.roc): self._roc_rows,
+                id(self.correlation): self._correlation_rows,
+                id(self.multiple): self._multiple_rows}.get(
                     id(self.tabs.currentWidget()), [])
 
     def copy_current(self):

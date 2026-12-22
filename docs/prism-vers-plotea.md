@@ -70,18 +70,22 @@ affiché.
 | Kruskal-Wallis + Dunn | « Kruskal-Wallis + Dunn » |
 | Comparaison à un témoin (Dunnett) | « Dunnett (vs contrôle) », puis **« Contrôle »** |
 | ANOVA à mesures répétées | « ANOVA à mesures répétées » (correction de Greenhouse-Geisser) |
+| Friedman + Dunn | « Friedman + Dunn », avec la colonne **« Appariement »** ou en format large ; p exact pour les petits effectifs |
 | ANOVA à deux facteurs | barres avec **« Grouper par »** et **« Sous-groupe »** ; onglet **« ANOVA 2 facteurs »** |
-| Correction des comparaisons multiples | **« Correction »** : Bonferroni, Holm, Benjamini-Hochberg (FDR) |
+| Correction des comparaisons multiples | **« Correction »** : Bonferroni, Šidák, Holm, Holm-Šidák, Benjamini-Hochberg (FDR) |
+| Tests t multiples (un par ligne), graphique en volcan | type « Tests t multiples (volcan) » ; onglet **« Tests multiples »** |
 | Valeurs aberrantes (Grubbs) | onglet **« Aberrantes »** |
 | Tableau de contingence (Fisher, khi²) | type « Contingence (effectifs) » ; odds ratio, risque relatif et V de Cramér dans l'onglet **« Effets »** |
 | Survie (Kaplan-Meier, log-rank) | type « Survie (Kaplan-Meier) » ; médiane de survie dans **« Descriptives »** |
 | Régression non linéaire | section **« Ajustement de courbe »**, **« Modèle »** ; paramètres, R² et erreurs dans l'onglet **« Ajustements »** |
+| Dose-réponse asymétrique (5PL) | **« Modèle »** : « Dose-réponse 5PL asymétrique (X linéaire) » ou « Dose-réponse 5PL asymétrique (X = log concentration) » |
+| Pondérer un ajustement (1/Y, 1/Y²) | **« Pondération »**, section **« Ajustement de courbe »** |
 | Comparer des ajustements (test F) | **« Comparer »** : « Une seule courbe pour toutes les séries ? » ou un paramètre (EC50…) |
 | Interpoler une gamme étalon | **« Doser les inconnues (lignes sans X) »** ; onglet **« Dosage »** |
 | Aire sous la courbe | section **« Aire sous la courbe »** ; onglet **« Aires »** |
 | Courbe ROC | type « Courbe ROC (diagnostic) » ; onglet **« ROC »** |
 | Bland-Altman | type « Bland-Altman (concordance) » ; onglet **« Effets »** |
-| Corrélation | ajustement « Linéaire (y = ax + b) » : r de Pearson et p de la pente dans **« Ajustements »** ; ou une carte de chaleur des corrélations entre colonnes |
+| Corrélation (Pearson, Spearman) | nuage de points, **« Corrélation »** dans la section **« Ajustement de courbe »** ; onglet **« Corrélation »** ; ou une carte de chaleur des corrélations entre colonnes |
 | Normaliser, retirer une ligne de base, transformer | **« Données » ▸ « Transformer les données... »** |
 | Graphique avant/après | type « Avant/après apparié » |
 | Carte de chaleur | type « Carte de chaleur » |
@@ -124,15 +128,14 @@ Pour ne pas le découvrir au milieu d'une analyse :
 - les tableaux Colonnes ou Groupés saisis avec des **limites haute et
   basse** sont importés, mais pas encore tracés (moyenne / SD, SEM ou CV,
   avec ou sans N, le sont) ;
-- pas de **Brown-Forsythe**, pas de test de **Friedman**, pas de
-  correction de **Šidák** ;
+- pas de test de **Brown-Forsythe** ;
 - pas de **modèle mixte** pour des mesures répétées incomplètes ;
 - pas de méthode **ROUT** pour les valeurs aberrantes (Grubbs seulement) ;
 - pas de **régression de Cox** ;
-- pas de modèle logistique à **cinq paramètres (5PL)** ;
-- pas de **tests t multiples** (un test par ligne) ;
-- pas d'**analyse de puissance** ;
-- pas de coefficient de **Spearman** affiché seul.
+- **tests multiples** : tests t non appariés seulement, ni appariés ni de
+  Mann-Whitney ;
+- **pondération** en 1/Y et 1/Y² seulement, ni 1/X ni 1/X² ;
+- pas d'**analyse de puissance**.
 
 Il vous en manque une autre, ou l'une de celles-ci vous est indispensable ?
 [Dites-le](https://github.com/Pierokarei/Plotea/issues/new/choose) : c'est

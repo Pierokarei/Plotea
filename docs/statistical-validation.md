@@ -74,7 +74,9 @@ several factors or several times: no test is run.
 Student's, Welch's and paired t, Mann-Whitney, Wilcoxon signed-rank;
 one-way ANOVA and Tukey's HSD (Tukey-Kramer for unequal sizes);
 Kruskal-Wallis and Dunn (Dunn, *Technometrics* 1964); Dunnett against a
-control (Dunnett, *JASA* 1955).
+control (Dunnett, *JASA* 1955); Friedman (*JASA* 1937) and Dunn on the ranks
+within each subject, Friedman's p being counted while the possible orderings
+can be, approximated by the chi-square beyond.
 
 | What is checked | How | Test |
 |---|---|---|
@@ -88,6 +90,9 @@ control (Dunnett, *JASA* 1955).
 | Kruskal-Wallis + Dunn runs Dunn, not Mann-Whitney | independent computation | `test_advanced_stats.py::test_kruskal_dunn_runs_dunn_not_mann_whitney` |
 | Dunnett = `scipy.stats.dunnett`, against the control only | independent computation | `test_advanced_stats.py::test_dunnett_matches_scipy_and_compares_only_with_the_control` |
 | Dunnett gives the same result at every redraw | behaviour | `test_advanced_stats.py::test_dunnett_gives_the_same_answer_twice` |
+| Friedman: p of the 1937 tables | published data | `test_ranks.py::test_friedman_gives_the_tabulated_p_values` |
+| Friedman: exact p = every ordering counted, ties included | independent computation | `test_ranks.py::test_friedman_counts_every_arrangement` |
+| Dunn after Friedman = its textbook z | independent computation | `test_ranks.py::test_dunn_after_friedman_is_its_textbook_z` |
 
 ## Means already computed (mean, SD, n)
 
@@ -105,13 +110,15 @@ need the measurements.
 
 ## Corrections for multiple comparisons
 
-Bonferroni, Holm (Holm, *Scand J Stat* 1979) and Benjamini-Hochberg
-(Benjamini and Hochberg, *JRSS B* 1995).
+Bonferroni, Šidák (*JASA* 1967), Holm (Holm, *Scand J Stat* 1979), Holm-Šidák
+and Benjamini-Hochberg (Benjamini and Hochberg, *JRSS B* 1995).
 
 | What is checked | How | Test |
 |---|---|---|
 | The 1995 paper's example: 3 rejections for Bonferroni and Holm, 4 for Benjamini-Hochberg | published data | `test_validation.py::test_the_published_example_rejects_what_the_paper_says` |
 | Each correction worked out by hand | independent computation | `test_validation.py::test_each_correction_follows_its_definition` |
+| Šidák and Holm-Šidák computed by hand | independent computation | `test_ranks.py::test_sidak_and_holm_sidak_follow_their_definitions` |
+| Šidák: 5 % error over a family of independent tests | simulation | `test_ranks.py::test_sidak_holds_the_family_error_rate` |
 
 ## Two-way and repeated-measures ANOVA
 
@@ -163,7 +170,10 @@ CIs, Cramér's V.
 
 Least squares (linear and nonlinear), confidence band by the delta method;
 curves compared with the extra sum-of-squares F test (Motulsky and
-Christopoulos, *Fitting models to biological data*, 2004).
+Christopoulos, *Fitting models to biological data*, 2004). 5PL (Richards)
+model as Prism writes it. Weighting by 1/Y or 1/Y², Y being that of the
+curve, by successive reweighting until stable; a program that minimises the
+relative distance directly may give slightly different parameters.
 
 | What is checked | How | Test |
 |---|---|---|
@@ -173,13 +183,18 @@ Christopoulos, *Fitting models to biological data*, 2004).
 | With no real difference, about 5 % false alarms | simulation | `test_fit_compare.py::test_when_nothing_differs_it_cries_wolf_about_five_percent_of_the_time` |
 | “Bottom” is the lower plateau and the slope is negative when the curve falls; comparing “Bottom” does compare the bottoms | independent computation | `test_fit_names.py::test_each_error_goes_with_its_own_parameter`, `test_fit_names.py::test_the_plateau_asked_about_is_the_one_compared` |
 | Every replicate counts, not just the means | behaviour | `test_fit_compare.py::test_every_replicate_is_compared_not_the_means` |
+| 5PL: Prism's equation, the EC50 at mid-height whatever the asymmetry | independent computation | `test_fit_weights.py::test_the_equation_is_the_one_prism_writes` |
+| 5PL without asymmetry = 4PL, and never a worse fit | identity | `test_fit_weights.py::test_without_asymmetry_it_is_the_4pl`, `test_fit_weights.py::test_it_finds_the_curve_and_never_fits_worse_than_the_4pl` |
+| A line weighted by 1/Y or 1/Y² = weighted least squares solved by hand | independent computation | `test_fit_weights.py::test_a_weighted_line_is_weighted_least_squares` |
+| Comparing weighted curves: about 5 % false alarms | simulation | `test_fit_weights.py::test_weighted_curves_are_compared_at_the_right_rate` |
 
 ## Standard curve assays
 
 Concentration read off the fitted curve; 95 % interval combining the
 uncertainty of the curve and the scatter of the sample's measurements (the
 classical calibration interval: Draper and Smith, *Applied Regression
-Analysis*; ISO 11843-2), assuming constant variance.
+Analysis*; ISO 11843-2). The variance is assumed constant, or proportional to
+Y or to Y² according to the weighting chosen.
 
 | What is checked | How | Test |
 |---|---|---|
@@ -188,6 +203,32 @@ Analysis*; ISO 11843-2), assuming constant variance.
 | On a 4PL, the interval covers the true concentration about 95 times in 100 | simulation | `test_standard_curve.py::test_the_interval_covers_the_true_concentration` |
 | The 4PL inverted by hand | independent computation | `test_standard_curve.py::test_the_4pl_is_solved_for_x` |
 | Nothing is extrapolated beyond the standards | behaviour | `test_standard_curve.py::test_nothing_is_extrapolated_beyond_the_standards` |
+| Scatter proportional to the signal: weighted by 1/Y², the interval of a low sample covers about 95 times in 100 and stays narrow | simulation | `test_fit_weights.py::test_a_low_sample_gets_a_true_and_narrow_interval` |
+
+## Correlation
+
+Pearson's r and Spearman's ρ, computed on every replicate; 95 % interval
+from Fisher's transformation (variance of Bonett and Wright, *Psychometrika*
+2000, for Spearman, from 11 points). Up to 12 points, Spearman's p is
+counted over all permutations.
+
+| What is checked | How | Test |
+|---|---|---|
+| Spearman: exact p = all permutations, ties included | independent computation | `test_ranks.py::test_spearman_counts_every_permutation` |
+| Beyond, SciPy's p and r, and Pearson's interval | independent computation | `test_ranks.py::test_more_points_follow_scipy` |
+| Spearman's interval covers about 95 times in 100 | simulation | `test_ranks.py::test_spearmans_interval_covers_and_is_not_given_below_eleven` |
+
+## Multiple t tests
+
+One t test per row (Welch or Student), the p-values corrected for the number
+of rows actually tested; the plot shows the uncorrected p, the colours
+follow the corrected one.
+
+| What is checked | How | Test |
+|---|---|---|
+| Each row = `scipy.stats.ttest_ind` on that row alone | independent computation | `test_multiple.py::test_each_row_gets_the_test_it_would_have_alone` |
+| A row without a test is said, and does not count in the correction | behaviour | `test_multiple.py::test_a_row_without_a_test_is_said_and_not_counted` |
+| At most 5 % false discoveries among the rows retained | simulation | `test_multiple.py::test_false_discoveries_stay_where_they_were_put` |
 
 ## Area under the curve
 
@@ -229,13 +270,14 @@ Bias, 95 % limits of agreement and their CIs (Bland and Altman, *Lancet*
 
 ## Heat maps
 
-Z-scores by row or by column, Pearson correlation, hierarchical clustering
+Z-scores by row or by column, Pearson or Spearman correlation, hierarchical clustering
 (average linkage, Euclidean distance, optimal leaf ordering).
 
 | What is checked | How | Test |
 |---|---|---|
 | Each row centred and scaled | independent computation | `test_heatmap.py::test_each_row_scaled_to_mean_0_and_sd_1` |
 | Correlation matrix = pandas' own | independent computation | `test_heatmap.py::test_the_correlation_matrix_is_pearsons` |
+| Spearman matrix = `scipy.stats.spearmanr` | independent computation | `test_ranks.py::test_a_heat_map_of_spearman_coefficients` |
 | Clustering brings together genes that respond alike | behaviour | `test_heatmap.py::test_clustering_puts_genes_that_answer_alike_together` |
 
 ## Methods paragraph
@@ -291,8 +333,11 @@ in one step; the version it replaces is kept.
   several starts when curves are compared); on ill-conditioned data a local
   minimum remains possible. The R², the residuals and the drawn curve show
   it.
-- The assay interval assumes constant variance along the curve; 1/Y²
-  weighting is not offered yet.
+- The assay interval assumes constant variance along the curve, unless
+  weighted: if the scatter grows with the signal, choose 1/Y²; Plotea does
+  not decide it for you.
+- A 5PL needs points along the whole curve: slope and asymmetry compensate
+  each other, and Plotea says when the data do not determine the asymmetry.
 - The tests do not replace checking an experimental design: Plotea computes
   what it is asked on the data it is given.
 

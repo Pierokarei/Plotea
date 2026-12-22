@@ -34,7 +34,7 @@ COLUMN_FIELDS = ("x", "group", "subgroup", "event_col", "stats_pair_by",
                  "summary_err", "summary_n")
 COLUMN_LISTS = ("y", "error_cols")
 _NAMED_AFTER_COLUMNS = ("xlabel", "ylabel", "legend_title", "fit_compare",
-                        "roc_positive")
+                        "roc_positive", "volcano_ref")
 
 
 def _rename_in(settings: dict, old: str, new: str):
@@ -190,6 +190,8 @@ class PlotSpec:
     fit_show_equation: bool = True
     fit_extrapolate: bool = False
     fit_equation_loc: str = "top left"
+    fit_weight: str = "none"        # none / y (1/Y) / y2 (1/Y²)
+    correlation: str = "none"       # none / pearson / spearman
     # "" no comparison, "all" one curve for every series, or the name of a
     # parameter of the model whose value may differ between the series
     fit_compare: str = ""
@@ -201,6 +203,13 @@ class PlotSpec:
     # column, or a column of a two-column table); "" takes the second
     roc_positive: str = ""
     roc_youden: bool = True         # mark the optimal cut-off
+    # one t test per row (gene, protein) between two conditions
+    volcano_test: str = "welch"
+    volcano_correction: str = "fdr_bh"   # its own: a screen is not a figure
+    volcano_effect: str = "difference"   # difference / log2 ratio
+    volcano_ref: str = ""           # the condition compared with; "" first
+    volcano_min: float = 0.0        # smallest effect worth retaining
+    volcano_labels: int = 10        # rows named on the plot
     # area under the curve, by trapezoids, from a baseline
     auc: bool = False
     auc_baseline: str = "zero"      # zero / first value / a fixed value

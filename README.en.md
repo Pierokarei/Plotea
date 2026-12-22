@@ -35,11 +35,11 @@ any interface text that has no translation.
 | | |
 |---|---|
 | **Import** | CSV, TSV, TXT (separator and decimal mark detected), multi-sheet Excel `.xlsx` / `.xlsm` / `.xls`, paste from Excel, **GraphPad Prism `.pzfx` files** |
-| **Plot types** | line, scatter, histogram, box plot, violin plot, bars with error bars (simple, and grouped with two factors), **Kaplan-Meier survival curves**, **contingency tables** (bars stacked in percentages or counts), **paired before-after** (one line per subject), **Bland-Altman** (agreement of two measurement methods), **heat maps** (values, z-scores, correlation matrix, hierarchical clustering), **ROC curves** (DeLong's area under the curve, optimal cut-off, markers compared) |
+| **Plot types** | line, scatter, histogram, box plot, violin plot, bars with error bars (simple, and grouped with two factors), **Kaplan-Meier survival curves**, **contingency tables** (bars stacked in percentages or counts), **paired before-after** (one line per subject), **Bland-Altman** (agreement of two measurement methods), **heat maps** (values, z-scores, correlation matrix, hierarchical clustering), **ROC curves** (DeLong's area under the curve, optimal cut-off, markers compared), **volcano** (one t test per row: genes, proteins) |
 | **Themes** | Nature, Science, Cell, PNAS, Minimal, Grayscale: typography, column width and palette that follow each journal's author guidelines |
 | **Export** | SVG, PDF, EPS (vector, editable text) · PNG, TIFF, JPEG up to 1200 dpi (600 dpi by default) |
-| **Statistics** | Student's / Welch's / paired t-test, Mann-Whitney, Wilcoxon, **Welch ANOVA + Games-Howell or Dunnett T3**, ANOVA + Tukey, Kruskal-Wallis, **Dunnett vs control**, **repeated-measures ANOVA** (with Greenhouse-Geisser correction), **log-rank** on survival curves, **Fisher's exact test and chi-square** (with or without Yates' correction) on contingency tables, with odds ratio, relative risk and Cramér's V; Bonferroni / Holm / FDR corrections; **outlier detection (Grubbs)**; automatic significance bars, including on bars grouped by two factors |
-| **Fits** | linear, polynomial, exponential, logarithmic, power, Michaelis-Menten, Hill 4PL (dose-response), Gaussian, sigmoid, fitted to every replicate as Prism does, with R², standard errors and a 95 % confidence band; **curve comparison** with Prism's F test ("does A's EC50 differ from B's?", or one curve for all series); **standard curve assays** (ELISA, Bradford, qPCR): concentration of unknown samples with a 95 % CI, replicates averaged, dilution factor, no extrapolation beyond the standards; **area under the curve** (trapezoidal rule, baseline Y = 0, first value or a fixed value, Bailer's standard error) with one area per subject and groups compared in one click |
+| **Statistics** | Student's / Welch's / paired t-test, Mann-Whitney, Wilcoxon, **Welch ANOVA + Games-Howell or Dunnett T3**, ANOVA + Tukey, Kruskal-Wallis, **Dunnett vs control**, **repeated-measures ANOVA** (with Greenhouse-Geisser correction), **Friedman + Dunn** (exact p for small samples), **multiple t tests** (one per row), **log-rank** on survival curves, **Fisher's exact test and chi-square** (with or without Yates' correction) on contingency tables, with odds ratio, relative risk and Cramér's V; Bonferroni / Šidák / Holm / Holm-Šidák / FDR corrections; **Pearson or Spearman correlation** with its 95 % CI; **outlier detection (Grubbs)**; automatic significance bars, including on bars grouped by two factors |
+| **Fits** | linear, polynomial, exponential, logarithmic, power, Michaelis-Menten, Hill 4PL and **asymmetric 5PL** (dose-response), Gaussian, sigmoid, fitted to every replicate as Prism does, with R², standard errors and a 95 % confidence band; **1/Y or 1/Y² weighting**; **curve comparison** with Prism's F test ("does A's EC50 differ from B's?", or one curve for all series); **standard curve assays** (ELISA, Bradford, qPCR): concentration of unknown samples with a 95 % CI, replicates averaged, dilution factor, no extrapolation beyond the standards; **area under the curve** (trapezoidal rule, baseline Y = 0, first value or a fixed value, Bailer's standard error) with one area per subject and groups compared in one click |
 | **Composite figures** | several plots on one figure, grid of your choice, automatic A/B/C lettering, shared axes |
 | **Transforms** | percent of control, 0-100 normalization, log10 / ln / log2, z-score, baseline subtraction, ratio to a column, mean of replicates |
 | **Projects** | `.plotea` files holding data, plots and composite figures; undo/redo, reusable styles, batch export, **backup copy every two minutes** with recovery after a crash, recent projects list |
@@ -352,11 +352,22 @@ One row per item (gene, sample…) named by "Group by", one column per
 condition ticked under "Y values" — or, in long format, the rows in
 "Group by" and the columns in "Subgroup". The cells show the values,
 the z-score by row (the usage for gene expression) or by column, or
-Pearson's correlation between columns; rows and columns can be reordered
+the correlation between columns (Pearson or Spearman); rows and columns can be reordered
 by hierarchical clustering to bring similar profiles together, with
 the clustering trees (dendrograms) drawn along the matrix. A diverging
 scale centred on 0 for centred values, a sequential one otherwise, both
 readable by the colour-blind; missing cells in grey.
+
+### Multiple t tests
+
+For a proteome, a transcriptome or a series of assays: the **Volcano** plot
+runs one t test (Welch by default) per row between two conditions, corrects
+the p-values for the number of rows (Benjamini-Hochberg by default) and
+colours those that stay significant, beyond a smallest effect if you set
+one. One line per gene and one column per replicate, named `KO_1`, `KO_2`,
+`WT_1`…; or, in long format, the gene in "Group by" and the condition in
+"Subgroup". The whole table is in the **Multiple tests** tab; example
+"Proteome".
 
 ### Comparing fitted curves
 
@@ -377,8 +388,10 @@ unknowns**; two optional columns give the sample names and their dilution
 factor. Replicates of a sample are averaged, the concentration read off the
 curve, then multiplied by the dilution, with its 95 % CI, which combines
 the uncertainty of the curve and the scatter of the sample's repeated
-measurements (variance assumed constant over the range; the more
-replicates, the narrower it gets). Nothing is extrapolated: a sample
+measurements (the more replicates, the narrower it gets). That scatter is
+assumed constant over the range; when it grows with the signal, as often
+with an ELISA, choose the 1/Y² **Weighting**: low samples get a true and much
+narrower interval. An asymmetric standard curve fits better with a 5PL. Nothing is extrapolated: a sample
 beyond the standards is reported "Above the range (> 1000)" or "Below the
 range (< 7.8)". Results in the **Assay** tab; example "ELISA assay
 (standard curve)".
@@ -529,8 +542,8 @@ dataset) and the test that checks Plotea computes it correctly.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # quick run, no window: 829 tests, ~1 min 30
-pytest                      # 1145 tests, about 8 minutes
+pytest -m "not gui"         # quick run, no window: 899 tests, ~1 min 30
+pytest                      # 1218 tests, about 8 minutes
 pytest tests/test_anova.py  # a single suite
 pytest -k paired            # a single topic (paired tests)
 ```
@@ -547,6 +560,9 @@ commit, and the CI always runs the whole suite.
 | `test_contingency.py` | Fisher, chi-square, odds ratio and relative risk, checked against published results |
 | `test_layout.py` | group names that never overlap, the journal's font and editable text in exported files |
 | `test_performance.py` | nothing is computed or written twice, and the least changed value always is; a save stopped without loss |
+| `test_ranks.py` | Friedman and Spearman: exact p against full enumeration and the 1937 tables, Šidák corrections |
+| `test_multiple.py` | multiple t tests: each row against SciPy, simulated false discoveries, volcano, 20,000 rows |
+| `test_fit_weights.py` | 5PL and 1/Y² weighting: Prism's equation, weighted least squares solved by hand, assay coverage |
 | `test_fit_names.py` | fitted parameters: “Bottom” is the lower plateau even when the curve falls, and it is the one compared |
 | `test_fit_compare.py` | curve comparison, checked against the analysis of covariance and on its false-alarm rate |
 | `test_methods.py` | Methods paragraph: the test named is the one that ran, both languages match |

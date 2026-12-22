@@ -47,8 +47,42 @@ PHRASES = {
         "paired_by": ", subjects being matched by {column}",
         "correction": ("P values were adjusted for multiple comparisons with "
                        "the {method} method."),
-        "holm": "Holm", "bonferroni": "Bonferroni",
+        "holm": "Holm", "bonferroni": "Bonferroni", "sidak": "Šidák",
+        "holm_sidak": "Holm-Šidák",
         "fdr_bh": "Benjamini-Hochberg (false discovery rate)",
+        "friedman_exact": ("The P value of the Friedman test is exact, "
+                           "counted over every ordering within the {n} "
+                           "subjects measured in all conditions."),
+        "friedman_approx": ("The Friedman test used the {n} subjects "
+                            "measured in all conditions (chi-square "
+                            "approximation)."),
+        "correlation": ("The association between {x} and {y} was measured "
+                        "with {coefficient}{interval}{p}."),
+        "pearson": "Pearson's correlation coefficient",
+        "spearman": "Spearman's rank correlation coefficient",
+        "corr_ci_pearson": (", with its 95% confidence interval from "
+                            "Fisher's transformation"),
+        "corr_ci_spearman": (", with its 95% confidence interval from "
+                             "Fisher's transformation (variance of Bonett "
+                             "and Wright)"),
+        "corr_exact": "; its P value is exact (all permutations)",
+        "volcano": ("Each of the {rows} rows was compared between {a} and "
+                    "{b} with {test}{n}. {corrected}"),
+        "volcano_adjusted": ("P values were adjusted for the number of tests "
+                             "with the {method} method, and rows were "
+                             "retained at an adjusted P < 0.05{least}."),
+        "volcano_raw": ("P values were not adjusted for the number of tests, "
+                        "and rows were retained at P < 0.05{least}."),
+        "volcano_least_difference": (" and an absolute difference between "
+                                     "means of at least {least}"),
+        "volcano_least_log2": (" and an absolute log2 ratio of at least "
+                               "{least}"),
+        "volcano_axes": ("The volcano plot shows {effect} against the -log10 "
+                         "of the unadjusted P value."),
+        "volcano_difference": "the difference between means",
+        "volcano_log2": "the log2 ratio of the means",
+        "volcano_n": " (n = {n} per condition)",
+        "volcano_n_range": " (n = {low}-{high} per condition)",
         "two_way": ("A two-way ANOVA with type III sums of squares tested the "
                     "effects of {a} and {b} and their interaction; within "
                     "each level of {a}, levels of {b} were compared with "),
@@ -84,6 +118,14 @@ PHRASES = {
                      "the P values adjusted with the {method} method."),
         "fit": ("Curves were fitted by least-squares regression to {model}, "
                 "each replicate being treated as an individual point"),
+        "weight_y": (", with weights of 1/Y (Y of the fitted curve, by "
+                     "iterative reweighting)"),
+        "weight_y2": (", with weights of 1/Y² (Y of the fitted curve, by "
+                      "iterative reweighting)"),
+        "scatter_none": "assumed constant",
+        "scatter_y": "assumed proportional to the signal",
+        "scatter_y2": ("its standard deviation being assumed proportional to "
+                       "the signal"),
         "fit_ci": ("; shaded areas show the 95% confidence band of the fit "
                    "(delta method)"),
         "fit_end": ".",
@@ -92,7 +134,7 @@ PHRASES = {
                   "the mean signal of their replicates{dilution}, with a "
                   "95% interval combining the uncertainty of the curve and "
                   "the scatter of the replicate measurements (residual "
-                  "variance of the fit, assumed constant); samples outside "
+                  "variance of the fit, {scatter}); samples outside "
                   "the range of the standards were reported as such, "
                   "without extrapolation."),
         "assay_dilution": ", then multiplied by the dilution factor",
@@ -158,6 +200,8 @@ PHRASES = {
                            "and an SD of 1 (z-scores)."),
         "heat_correlation": ("The heat map shows Pearson's correlation "
                              "coefficients between the {cols} columns."),
+        "heat_spearman": ("The heat map shows Spearman's rank correlation "
+                          "coefficients between the {cols} columns."),
         "heat_cluster": ("{what} were ordered by hierarchical clustering "
                          "(average linkage, Euclidean distance, optimal leaf "
                          "ordering)."),
@@ -195,8 +239,46 @@ PHRASES = {
         "paired_by": ", les sujets étant appariés par {column}",
         "correction": ("Les valeurs de p ont été ajustées pour les "
                        "comparaisons multiples par la méthode de {method}."),
-        "holm": "Holm", "bonferroni": "Bonferroni",
+        "holm": "Holm", "bonferroni": "Bonferroni", "sidak": "Šidák",
+        "holm_sidak": "Holm-Šidák",
         "fdr_bh": "Benjamini-Hochberg (taux de fausses découvertes)",
+        "friedman_exact": ("La valeur de p du test de Friedman est exacte, "
+                           "dénombrée sur tous les ordres possibles au sein "
+                           "des {n} sujets mesurés dans toutes les "
+                           "conditions."),
+        "friedman_approx": ("Le test de Friedman a porté sur les {n} sujets "
+                            "mesurés dans toutes les conditions "
+                            "(approximation du khi²)."),
+        "correlation": ("L'association entre {x} et {y} a été mesurée par "
+                        "{coefficient}{interval}{p}."),
+        "pearson": "le coefficient de corrélation de Pearson",
+        "spearman": "le coefficient de corrélation des rangs de Spearman",
+        "corr_ci_pearson": (", avec son intervalle de confiance à 95 % par "
+                            "la transformation de Fisher"),
+        "corr_ci_spearman": (", avec son intervalle de confiance à 95 % par "
+                             "la transformation de Fisher (variance de "
+                             "Bonett et Wright)"),
+        "corr_exact": (" ; sa valeur de p est exacte (toutes les "
+                       "permutations)"),
+        "volcano": ("Chacune des {rows} lignes a été comparée entre {a} et "
+                    "{b} par {test}{n}. {corrected}"),
+        "volcano_adjusted": ("Les valeurs de p ont été ajustées pour le "
+                             "nombre de tests par la méthode de {method}, et "
+                             "les lignes ont été retenues pour un p ajusté "
+                             "< 0,05{least}."),
+        "volcano_raw": ("Les valeurs de p n'ont pas été ajustées pour le "
+                        "nombre de tests, et les lignes ont été retenues "
+                        "pour p < 0,05{least}."),
+        "volcano_least_difference": (" et une différence des moyennes d'au "
+                                     "moins {least} en valeur absolue"),
+        "volcano_least_log2": (" et un log2 du rapport d'au moins {least} en "
+                               "valeur absolue"),
+        "volcano_axes": ("Le graphique en volcan montre {effect} en fonction "
+                         "du -log10 de la valeur de p non ajustée."),
+        "volcano_difference": "la différence des moyennes",
+        "volcano_log2": "le log2 du rapport des moyennes",
+        "volcano_n": " (n = {n} par condition)",
+        "volcano_n_range": " (n = {low} à {high} par condition)",
         "two_way": ("Une ANOVA à deux facteurs avec sommes des carrés de type "
                     "III a testé les effets de {a} et de {b} et leur "
                     "interaction ; à chaque niveau de {a}, les niveaux de {b} "
@@ -239,6 +321,14 @@ PHRASES = {
         "fit": ("Les courbes ont été ajustées par régression aux moindres "
                 "carrés selon {model}, chaque réplicat étant traité comme "
                 "un point individuel"),
+        "weight_y": (", avec une pondération en 1/Y (Y de la courbe ajustée, "
+                     "par repondérations successives)"),
+        "weight_y2": (", avec une pondération en 1/Y² (Y de la courbe "
+                      "ajustée, par repondérations successives)"),
+        "scatter_none": "supposée constante",
+        "scatter_y": "supposée proportionnelle au signal",
+        "scatter_y2": ("dont l'écart-type est supposé proportionnel au "
+                       "signal"),
         "fit_ci": (" ; les zones ombrées montrent la bande de confiance à "
                    "95 % de l'ajustement (méthode delta)"),
         "fit_end": ".",
@@ -248,7 +338,7 @@ PHRASES = {
                   "réplicats{dilution}, avec un intervalle à 95 % qui "
                   "combine l'incertitude de la courbe et la dispersion des "
                   "mesures répétées (variance résiduelle de l'ajustement, "
-                  "supposée constante) ; les échantillons hors de la gamme "
+                  "{scatter}) ; les échantillons hors de la gamme "
                   "des étalons ont été signalés comme tels, sans "
                   "extrapolation."),
         "assay_dilution": ", puis multipliée par le facteur de dilution",
@@ -322,6 +412,9 @@ PHRASES = {
         "heat_correlation": ("La carte de chaleur montre les coefficients de "
                              "corrélation de Pearson entre les {cols} "
                              "colonnes."),
+        "heat_spearman": ("La carte de chaleur montre les coefficients de "
+                          "corrélation des rangs de Spearman entre les "
+                          "{cols} colonnes."),
         "heat_cluster": ("{what} ont été ordonnées par classification "
                          "hiérarchique (lien moyen, distance euclidienne, "
                          "ordre optimal des feuilles)."),
@@ -347,6 +440,7 @@ TESTS = {
         "ANOVA à un facteur": "One-way ANOVA",
         "ANOVA de Welch": "A one-way Welch ANOVA",
         "Kruskal-Wallis": "The Kruskal-Wallis test",
+        "Friedman": "The Friedman test",
     },
     "fr": {
         "t de Student": "des tests t de Student bilatéraux non appariés",
@@ -362,6 +456,7 @@ TESTS = {
         "ANOVA à un facteur": "Une ANOVA à un facteur",
         "ANOVA de Welch": "Une ANOVA de Welch à un facteur",
         "Kruskal-Wallis": "Le test de Kruskal-Wallis",
+        "Friedman": "Le test de Friedman",
     },
 }
 
@@ -380,6 +475,10 @@ MODELS = {
                   "linear scale)"),
         "hill4_log": ("a four-parameter logistic model with X as the "
                       "log10 of concentration"),
+        "hill5": ("a five-parameter (asymmetric) logistic model "
+                  "(concentration on a linear scale)"),
+        "hill5_log": ("a five-parameter (asymmetric) logistic model with X "
+                      "as the log10 of concentration"),
         "gaussian": "a Gaussian",
         "sigmoid": "a three-parameter logistic sigmoid",
     },
@@ -396,6 +495,10 @@ MODELS = {
                   "en échelle linéaire)"),
         "hill4_log": ("un modèle logistique à quatre paramètres, X étant le "
                       "log10 de la concentration"),
+        "hill5": ("un modèle logistique asymétrique à cinq paramètres "
+                  "(concentration en échelle linéaire)"),
+        "hill5_log": ("un modèle logistique asymétrique à cinq paramètres, X "
+                      "étant le log10 de la concentration"),
         "gaussian": "une gaussienne",
         "sigmoid": "une sigmoïde logistique à trois paramètres",
     },
@@ -403,6 +506,9 @@ MODELS = {
 
 #: Tests that correct their own family-wise error rate.
 SELF_CORRECTING = {"Tukey HSD", "Dunnett", "Games-Howell", "Dunnett T3"}
+
+#: Corrections that change a p-value: every one but "none".
+CORRECTED = [key for key in st.CORRECTIONS if key != "none"]
 
 #: Global tests whose French name is feminine: "une ANOVA ... suivie de".
 FEMININE = {"ANOVA à un facteur", "ANOVA de Welch"}
@@ -518,15 +624,18 @@ def _categorical(spec, info, say, tests, language) -> list[str]:
             scope = say["pairs_all"]
         # French sets a space before a semicolon
         text = f"{lead}{body}{say['semicolon']}{scope}"
-        if pairwise in ("t apparié", "Wilcoxon apparié"):
+        if pairwise in ("t apparié", "Wilcoxon apparié") or info.friedman:
             # long format pairs by a subject column, wide format by row
             text += (say["paired_by"].format(column=spec.stats_pair_by)
                      if spec.stats_pair_by and spec.group
                      else say["paired_rows"])
         out.append(_sentence(text) + ".")
+        if info.friedman:
+            how = "exact" if info.friedman["exact"] else "approx"
+            out.append(say[f"friedman_{how}"].format(n=info.friedman["n"]))
 
     if len(comparisons) > 1 and pairwise not in SELF_CORRECTING \
-            and spec.stats_correction in ("holm", "bonferroni", "fdr_bh"):
+            and spec.stats_correction in CORRECTED:
         out.append(say["correction"].format(
             method=say[spec.stats_correction]))
     out.append(say["threshold"]
@@ -546,8 +655,7 @@ def _survival(spec, info, say) -> list[str]:
     out = [text + (say["km_censor"] if spec.show_censors else ".")]
     if spec.stats_enabled and info.omnibus:
         out.append(say["logrank"])
-        if len(info.comparisons) > 1 and \
-                spec.stats_correction in ("holm", "bonferroni", "fdr_bh"):
+        if len(info.comparisons) > 1 and spec.stats_correction in CORRECTED:
             out.append(say["logrank_pairs"].format(
                 method=say[spec.stats_correction]))
     return out
@@ -563,8 +671,7 @@ def _contingency(spec, info, say) -> list[str]:
                }.get(name)
         if key:
             out.append(say["ct_test"].format(test=say[key]))
-        if len(info.comparisons) > 1 and \
-                spec.stats_correction in ("holm", "bonferroni", "fdr_bh"):
+        if len(info.comparisons) > 1 and spec.stats_correction in CORRECTED:
             out.append(say["ct_pairs"].format(
                 method=say[spec.stats_correction]))
     if any(r.get("Mesure") == "Odds ratio" for r in info.contingency):
@@ -580,13 +687,15 @@ def _xy(spec, info, say, language) -> list[str]:
     model = fitting.FIT_MODEL.normalise(spec.fit_model)
     if model != "none" and info.fits:
         text = say["fit"].format(model=MODELS[language].get(model, model))
+        if spec.fit_weight != "none":
+            text += say[f"weight_{spec.fit_weight}"]
         if spec.fit_ci:
             text += say["fit_ci"]
         out.append(text + say["fit_end"])
         if spec.interpolate and getattr(info, "interpolations", None):
             out.append(say["assay"].format(
                 dilution=say["assay_dilution"] if spec.interp_factor
-                else ""))
+                else "", scatter=say[f"scatter_{spec.fit_weight}"]))
         comparison = info.fit_comparison
         if comparison is not None and comparison.ok:
             if comparison.shared == fitting.ONE_CURVE:
@@ -597,6 +706,16 @@ def _xy(spec, info, say, language) -> list[str]:
                           else say["series_all"].format(count=len(labels)))
                 out.append(say["compare_param"].format(
                     param=comparison.shared, series=series))
+    if info.correlations:
+        kind = spec.correlation
+        known = any(row["IC 95 % bas"] == row["IC 95 % bas"]
+                    for row in info.correlations)
+        exact = all(row["Calcul de p"] == "exact"
+                    for row in info.correlations)
+        out.append(say["correlation"].format(
+            x=spec.x, y=_join(spec.y, say["and"]), coefficient=say[kind],
+            interval=say[f"corr_ci_{kind}"] if known else "",
+            p=say["corr_exact"] if exact else ""))
     if spec.auc and getattr(info, "aucs", None):
         base = spec.auc_baseline if spec.auc_baseline in (
             "zero", "first", "value") else "zero"
@@ -629,7 +748,7 @@ def _heatmap(spec, info, say) -> list[str]:
     cluster = shape.get("cluster", "none")
     if cluster != "none":
         # a correlation matrix is reordered on both axes at once
-        which = "both" if mode == "correlation" else cluster
+        which = "both" if mode in ("correlation", "spearman") else cluster
         out.append(say["heat_cluster"].format(what=say[f"heat_{which}"]))
     return out
 
@@ -655,9 +774,32 @@ def _roc(spec, info, say) -> list[str]:
         method = spec.stats_correction
         correction = (say["roc_correction"].format(method=say[method])
                       if len(info.comparisons) > 1
-                      and method in ("holm", "bonferroni", "fdr_bh") else "")
+                      and method in CORRECTED else "")
         out.append(say["roc_compare"].format(correction=correction))
     return out
+
+
+def _volcano(spec, info, say, tests) -> list[str]:
+    found = info.volcano
+    if not found or not found["tested"]:
+        return []
+    a, b = found["conditions"]
+    sizes = found["sizes"]
+    n = (say["volcano_n"].format(n=sizes[0]) if len(sizes) == 1
+         else say["volcano_n_range"].format(low=sizes[0], high=sizes[-1]))
+    least = (say[f"volcano_least_{found['effect']}"].format(
+        least=f"{found['min']:g}") if found["min"] else "")
+    corrected = (say["volcano_raw"].format(least=least)
+                 if spec.volcano_correction == "none" else
+                 say["volcano_adjusted"].format(
+                     method=say[spec.volcano_correction], least=least))
+    name = {"welch": "t de Welch", "student": "t de Student"}[
+        spec.volcano_test]
+    return [say["volcano"].format(rows=found["tested"], a=a, b=b,
+                                  test=tests[name], n=n,
+                                  corrected=corrected),
+            say["volcano_axes"].format(
+                effect=say[f"volcano_{found['effect']}"])]
 
 
 def methods_text(spec, info, language: str = "en") -> str:
@@ -679,6 +821,8 @@ def methods_text(spec, info, language: str = "en") -> str:
         sentences = _xy(spec, info, say, language)
     elif spec.plot_type == "roc":
         sentences = _roc(spec, info, say)
+    elif spec.plot_type == "volcano":
+        sentences = _volcano(spec, info, say, tests)
     else:
         sentences = []
     sentences.append(say["software"].format(**_versions()))

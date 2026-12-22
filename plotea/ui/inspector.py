@@ -221,7 +221,9 @@ class Inspector(QWidget):
                 (self.cmb_control, [spec.stats_control]
                  if spec.stats_control else [], True),
                 (self.cmb_roc_positive, [spec.roc_positive]
-                 if spec.roc_positive else [], True)):
+                 if spec.roc_positive else [], True),
+                (self.cmb_vol_ref, [spec.volcano_ref]
+                 if spec.volcano_ref else [], True)):
             combo.blockSignals(True)
             combo.clear()
             if keep_blank:
@@ -280,7 +282,7 @@ class Inspector(QWidget):
         "box": "Boxplot", "violin": "Violon", "bar": "Barres",
         "survival": "Survie", "contingency": "Contingence",
         "paired": "Avant/après", "bland_altman": "Bland-Altman",
-        "heatmap": "Chaleur", "roc": "ROC",
+        "heatmap": "Chaleur", "roc": "ROC", "volcano": "Volcan",
     }
     CARD_HEIGHT = 62
 
@@ -740,6 +742,7 @@ class Inspector(QWidget):
         self._build_agreement_rows(sec)
         self._build_heatmap_rows(sec)
         self._build_roc_rows(sec)
+        self._build_volcano_rows(sec)
 
     def _build_roc_rows(self, sec):
         self.cmb_roc_positive = self._bind(QComboBox(), "roc_positive")
@@ -755,6 +758,36 @@ class Inspector(QWidget):
                "dans Prism, deux colonnes de valeurs : les sains, puis les "
                "malades. Le sens du marqueur est trouvé seul."))
         sec.add_widget(self.hint_roc)
+
+    def _build_volcano_rows(self, sec):
+        self.cmb_vol_test = self._bind(QComboBox(), "volcano_test")
+        self.fill(self.cmb_vol_test, enums.VOLCANO_TEST)
+        sec.add_row(tr("Test par ligne"), self.cmb_vol_test)
+        self.cmb_vol_corr = self._bind(QComboBox(), "volcano_correction")
+        self.fill(self.cmb_vol_corr, enums.CORRECTION)
+        sec.add_row(tr("Correction"), self.cmb_vol_corr)
+        self.cmb_vol_effect = self._bind(QComboBox(), "volcano_effect")
+        self.fill(self.cmb_vol_effect, enums.VOLCANO_EFFECT)
+        sec.add_row(tr("Effet montré"), self.cmb_vol_effect)
+        self.cmb_vol_ref = self._bind(QComboBox(), "volcano_ref")
+        sec.add_row(tr("Référence"), self.cmb_vol_ref)
+        self.spn_vol_min = self._bind(_spin(0.0, 1e6, 0.1, 2), "volcano_min")
+        self.spn_vol_min.setSpecialValueText(tr("aucun"))
+        sec.add_row(tr("Effet minimal"), self.spn_vol_min)
+        self.spn_vol_names = self._bind(_int_spin(0, 100), "volcano_labels")
+        sec.add_row(tr("Lignes nommées"), self.spn_vol_names)
+        self.hint_volcano = hint(
+            tr("Un test t par ligne (gène, protéine) entre deux conditions. "
+               "Format large : une ligne par gène, son nom dans « Grouper "
+               "par », et une colonne par réplicat dans « Valeurs Y », "
+               "nommées KO_1, KO_2, WT_1... Format long : le gène dans "
+               "« Grouper par », la condition dans « Sous-groupe ». Des "
+               "données déjà en log2 se comparent par leur différence. "
+               "Résultats dans l'onglet Tests multiples."))
+        sec.add_widget(self.hint_volcano)
+        self.volcano_rows = (
+            self.cmb_vol_test, self.cmb_vol_corr, self.cmb_vol_effect,
+            self.cmb_vol_ref, self.spn_vol_min, self.spn_vol_names)
 
     def _build_heatmap_rows(self, sec):
         self.cmb_heat_values = self._bind(QComboBox(), "heat_values")
@@ -810,6 +843,15 @@ class Inspector(QWidget):
         self._bind(self.cmb_fit, "fit_model")
         self.fill(self.cmb_fit, enums.FIT_MODEL)
         sec.add_row(tr("Modèle"), self.cmb_fit)
+        self.cmb_weight = self._bind(QComboBox(), "fit_weight")
+        self.fill(self.cmb_weight, enums.FIT_WEIGHT)
+        sec.add_row(tr("Pondération"), self.cmb_weight)
+        self.hint_weight = hint(
+            tr("À choisir quand la dispersion augmente avec le signal, comme "
+               "souvent pour un ELISA : 1/Y² donne le même poids au même "
+               "écart en pourcentage. Y est celui de la courbe, comme dans "
+               "Prism."))
+        sec.add_widget(self.hint_weight)
         self.cmb_fit_compare = self._bind(QComboBox(), "fit_compare")
         sec.add_row(tr("Comparer"), self.cmb_fit_compare)
         self.hint_compare = hint(
@@ -833,6 +875,10 @@ class Inspector(QWidget):
         sec.add_widget(hint(tr("L'ajustement est calculé série par série, sur chaque "
                 "réplicat comme Prism : les points tracés restent les "
                 "moyennes.")))
+
+        self.cmb_correlation = self._bind(QComboBox(), "correlation")
+        self.fill(self.cmb_correlation, enums.CORRELATION)
+        sec.add_row(tr("Corrélation"), self.cmb_correlation)
 
         # a standard curve: the samples are the rows whose X is empty
         self.chk_interp = self._bind(
@@ -953,7 +999,8 @@ class Inspector(QWidget):
             "indépendants, t apparié pour deux conditions sur les mêmes "
             "sujets. Les tests non paramétriques se choisissent "
             "explicitement. Dunnett exige un groupe contrôle ; l'ANOVA à "
-            "mesures répétées exige une colonne d'appariement.")))
+            "mesures répétées et Friedman exigent une colonne "
+            "d'appariement.")))
 
     def set_group_labels(self, labels: list[str]):
         """Feed the control-group combo after each render."""
@@ -972,16 +1019,21 @@ class Inspector(QWidget):
 
     def set_roc_classes(self, classes: list[str]):
         """Offer the two classes the last ROC render found."""
-        current = self.spec.roc_positive
-        self.cmb_roc_positive.blockSignals(True)
-        self.cmb_roc_positive.clear()
-        self.cmb_roc_positive.addItem("")
-        self.cmb_roc_positive.addItems(
-            classes + ([current] if current and current not in classes
-                       else []))
-        idx = self.cmb_roc_positive.findText(current)
-        self.cmb_roc_positive.setCurrentIndex(max(idx, 0))
-        self.cmb_roc_positive.blockSignals(False)
+        self._offer(self.cmb_roc_positive, self.spec.roc_positive, classes)
+
+    def set_conditions(self, conditions: list[str]):
+        """Offer the two conditions the last volcano plot compared."""
+        self._offer(self.cmb_vol_ref, self.spec.volcano_ref, conditions)
+
+    @staticmethod
+    def _offer(combo: QComboBox, current: str, items: list[str]):
+        combo.blockSignals(True)
+        combo.clear()
+        combo.addItem("")
+        combo.addItems(items + ([current] if current and current not in items
+                                else []))
+        combo.setCurrentIndex(max(combo.findText(current), 0))
+        combo.blockSignals(False)
 
     # ------------------------------------------------------------------
     def _sync_enabled(self):
@@ -1004,7 +1056,8 @@ class Inspector(QWidget):
         for widget in (self.r_surv_ci, self.r_censors):
             self._set_row_visible(widget, surv)
         self._set_row_visible(self.cmb_subgroup,
-                              t in ("bar", "contingency", "heatmap"))
+                              t in ("bar", "contingency", "heatmap",
+                                    "volcano"))
         self.hint_counts.setVisible(ct)
         self._set_row_visible(self.r_cview, ct)
         for widget in (self.r_ba_view, self.r_ba_ci):
@@ -1017,6 +1070,9 @@ class Inspector(QWidget):
         for widget in (self.r_roc_positive, self.r_roc_youden):
             self._set_row_visible(widget, t == "roc")
         self.hint_roc.setVisible(t == "roc")
+        for widget in self.volcano_rows:
+            self._set_row_visible(widget, t == "volcano")
+        self.hint_volcano.setVisible(t == "volcano")
         ba = t == "bland_altman"
         for picker, shown in ((self.cmb_test, not ct and not ba),
                               (self.cmb_ctest, ct)):
@@ -1046,6 +1102,8 @@ class Inspector(QWidget):
         # the samples are read off a curve: there must be one
         fitted = self.spec.fit_model != "none"
         self.chk_interp.setEnabled(fitted)
+        self.cmb_weight.setEnabled(fitted)
+        self.hint_weight.setVisible(fitted)
         interp = fitted and self.spec.interpolate
         for widget in (self.cmb_interp_label, self.cmb_interp_factor):
             widget.setEnabled(interp)

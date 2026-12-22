@@ -346,6 +346,31 @@ def heatmap() -> Dataset:
                      heat_values="z_rows", heat_cluster="rows")
 
 
+def proteome(seed: int = 41) -> Dataset:
+    """400 proteins, 4 control and 4 treated samples, log2 intensities.
+
+    Thirty go up, twenty go down, the others do not move: what a volcano
+    plot has to find among the noise.
+    """
+    rng = np.random.default_rng(seed)
+    count = 400
+    shift = np.zeros(count)
+    moved = rng.permutation(count)[:50]
+    shift[moved[:30]] = rng.uniform(1.0, 3.0, 30)
+    shift[moved[30:]] = -rng.uniform(1.0, 2.6, 20)
+    base = rng.normal(24, 2.2, count)
+    spread = rng.uniform(0.18, 0.55, count)
+    data = {tr("Protéine"): [f"P{i:03d}" for i in range(1, count + 1)]}
+    for name, move in ((tr("Contrôle"), 0.0), (tr("Traité"), shift)):
+        for i in range(1, 5):
+            data[f"{name}_{i}"] = np.round(
+                base + move + rng.normal(0, spread), 2)
+    return _shown_as(Dataset(tr("Protéome"), pd.DataFrame(data)),
+                     plot_type="volcano", group=tr("Protéine"),
+                     y=[c for c in data if c != tr("Protéine")],
+                     volcano_min=1.0)
+
+
 EXAMPLES = {
     "Viabilité cellulaire (barres, stats)": viability,
     "Résumés publiés (moyenne, SD, n)": reported,
@@ -362,6 +387,7 @@ EXAMPLES = {
     "Pression artérielle (avant/après)": paired,
     "Deux débitmètres (Bland-Altman)": agreement,
     "Expression de gènes (carte de chaleur)": heatmap,
+    "Protéome (tests t multiples, volcan)": proteome,
 }
 
 
