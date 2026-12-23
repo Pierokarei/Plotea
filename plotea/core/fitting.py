@@ -648,7 +648,9 @@ def fit(x, y, model_name: str, n_points: int = 200,
 
     extra = {}
     if "logEC50" in params:
-        extra["EC50"] = float(10 ** params["logEC50"])
+        # doses given as they are, not as logarithms, can go past 10^308
+        with np.errstate(over="ignore"):
+            extra["EC50"] = float(np.power(10.0, params["logEC50"]))
     if "S" in params and params["Hill"]:
         # named in the equation, and not the EC50 unless S = 1
         shift = float(np.log10(np.expm1(np.log(2.0) / params["S"]))

@@ -6,6 +6,7 @@ Plotea computed, and its figure against Plotea's. A project from elsewhere
 must not be able to slip code of its own into the script.
 """
 import ast
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -643,9 +644,10 @@ def test_it_runs_alone(tmp_path):
     (tmp_path / "ma figure.py").write_text(made.code, encoding="utf-8")
     (tmp_path / script.data_name("ma figure")).write_bytes(made.data)
     done = subprocess.run(
-        [sys.executable, "-I", "ma figure.py"], cwd=tmp_path, timeout=50,
-        capture_output=True, text=True, encoding="utf-8",
-        env={"PYTHONUTF8": "1", "MPLCONFIGDIR": str(tmp_path)})
+        # not PYTHONUTF8: -I ignores it, and Windows then writes cp1252
+        [sys.executable, "-I", "-X", "utf8", "ma figure.py"], cwd=tmp_path,
+        timeout=50, capture_output=True, text=True, encoding="utf-8",
+        env={**os.environ, "MPLCONFIGDIR": str(tmp_path)})
     assert done.returncode == 0, done.stderr
     assert "tous retrouvés" in done.stdout
     assert (tmp_path / "ma figure.pdf").stat().st_size > 1000

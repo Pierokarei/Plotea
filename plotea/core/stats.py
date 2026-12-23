@@ -241,12 +241,21 @@ def _welch_pair(a: np.ndarray, b: np.ndarray) -> tuple[float, float]:
     return float(t), float(df)
 
 
+#: Below this, scipy's studentized range is rounding noise: 0 on some
+#: processors, 3e-16 on others. It is shown as "<1e-10" on all of them.
+RANGE_FLOOR = 1e-10
+
+
+def _above_noise(p: float) -> float:
+    return 0.0 if p < RANGE_FLOOR else float(p)
+
+
 @lru_cache(maxsize=4096)
 def _range_sf(q: float, k: int, df: float) -> float:
     """P(studentized range of k means > q): scipy integrates it, some
     tens of milliseconds a call - cached, a plot re-drawn for a colour
     does not compute it again."""
-    return float(sps.studentized_range.sf(q, k, df))
+    return _above_noise(sps.studentized_range.sf(q, k, df))
 
 
 @lru_cache(maxsize=4096)
@@ -463,7 +472,7 @@ def pairwise(groups: dict[str, np.ndarray], test: str = "auto",
             out = []
             for a, b in pairs:
                 i, j = keys.index(a), keys.index(b)
-                p = float(res.pvalue[i, j])
+                p = _above_noise(res.pvalue[i, j])
                 out.append(Comparison(a, b, float(res.statistic[i, j]), p, p,
                                       "Tukey HSD", clean[a].size, clean[b].size,
                                       cohens_d(clean[a], clean[b])))

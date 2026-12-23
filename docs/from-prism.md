@@ -4,7 +4,7 @@
 
 This page is for people who know GraphPad Prism and want to do the same in
 Plotea: bring their files over, find each analysis, and know what is still
-missing. It describes Plotea 1.3.1.
+missing. It describes Plotea 1.4.0.
 
 Plotea is free and open source. It does not copy Prism screen by screen:
 most analyses are there, but arranged differently.
@@ -29,7 +29,7 @@ a Plotea table, with the plot Prism would have drawn from it:
   they are not brought over. The data are.
 - **`.prism`** files (Prism 10) must first be saved as `.pzfx` from Prism.
 - A table can also be copied in Prism and pasted into Plotea: **“Edit” ▸
-  “Paste data”** (Ctrl+V).
+  “Paste data”** (Ctrl+V, or ⌘V on a Mac).
 
 ## 2. The main difference: plain tables, chosen columns
 

@@ -13,6 +13,7 @@ import re
 from datetime import datetime, timezone
 from html import unescape
 
+import numpy as np
 import pandas as pd
 import pytest
 from conftest import app
@@ -94,6 +95,28 @@ def test_a_p_value_too_small_is_not_written_zero():
     assert results.cell(0.0, "Statistique") == "0"
     seen = text(built(project_of(demo.viability())).html())
     assert "<1e-10" in seen
+
+
+@pytest.mark.parametrize("noise", [0.0, 3.3306690738754696e-16, 9e-11])
+@pytest.mark.parametrize("test", ["welch_anova", "anova_tukey"])
+def test_rounding_noise_is_not_a_p_value(monkeypatch, noise, test):
+    """What scipy leaves of a tiny p depends on the processor."""
+    import scipy.stats as sps
+
+    from plotea.core import stats as st
+
+    st._range_sf.cache_clear()
+    real = sps.studentized_range.sf
+    monkeypatch.setattr(sps.studentized_range, "sf", lambda *a, **k: (
+        lambda p: np.where(p < 1e-10, noise, p)[()])(np.asarray(
+            real(*a, **k))))
+    groups = {"a": [1.0, 1.1, 0.9, 1.05] * 3, "b": [9.0, 9.1, 8.9, 9.05] * 3,
+              "c": [1.0, 1.2, 0.8, 1.15] * 3}
+    found = {(c.a, c.b): c for c in st.pairwise(groups, test=test)}
+    assert found["a", "b"].p == found["a", "b"].p_adj == 0.0
+    assert results.cell(found["a", "b"].p, "p ajusté") == "<1e-10"
+    assert found["a", "c"].p > 0.5
+    st._range_sf.cache_clear()
 
 
 def test_warnings_are_on_the_report():

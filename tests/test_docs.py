@@ -13,7 +13,7 @@ import unicodedata
 
 import pytest
 
-from plotea import __version__
+from plotea import __version__, i18n
 from plotea.core import enums
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -121,3 +121,43 @@ def test_the_help_menu_opens_it_in_the_interface_language(window,
         else "from-prism.md"
     assert opened == [
         f"https://github.com/Pierokarei/Plotea/blob/main/docs/{page}"]
+
+
+# --------------------------------------------------------------------------
+# Shortcuts: a Mac has other keys
+# --------------------------------------------------------------------------
+READMES = [os.path.join(ROOT, name) for name in ("README.md", "README.en.md")]
+
+
+def on_a_mac(keys: str, monkeypatch) -> str:
+    with monkeypatch.context() as patch:
+        patch.setattr("sys.platform", "darwin")
+        return i18n.shortcuts(keys.replace("Maj", "Shift") + " ").strip()
+
+
+@pytest.mark.parametrize("page", [*READMES, FRENCH, ENGLISH])
+def test_no_shortcut_is_given_for_windows_alone(page, monkeypatch):
+    found = 0
+    for paragraph in re.split(r"\n\s*\n|\n(?=\|)", read(page)):
+        for keys in re.findall(r"Ctrl\+(?:(?:Maj|Shift)\+)?[A-Z]", paragraph):
+            assert on_a_mac(keys, monkeypatch) in paragraph, paragraph
+            found += 1
+    assert found
+
+
+@pytest.mark.parametrize("page", READMES)
+def test_the_shortcuts_listed_are_those_of_plotea(page, window, monkeypatch):
+    from PyQt6.QtGui import QAction, QKeySequence
+
+    known = {keys.toString(QKeySequence.SequenceFormat.PortableText)
+             for action in window.findChildren(QAction)
+             for keys in action.shortcuts()}
+    rows = re.findall(r"^\| (`(?:Ctrl|F2|Suppr|Del).*?) \| (.*?) \| .+ \|$",
+                      read(page), re.M)
+    assert len(rows) == 13
+    for ours, mac in rows:
+        ours, mac = (re.findall(r"`(.+?)`", cell) for cell in (ours, mac))
+        assert [on_a_mac(keys, monkeypatch) for keys in ours] == mac
+        for keys in ours:
+            keys = keys.replace("Maj", "Shift").replace("Suppr", "Del")
+            assert keys in known, keys

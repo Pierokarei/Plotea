@@ -517,3 +517,9 @@ def test_a_weight_that_does_not_exist():
     assert not found.ok and found.message
     found = fitting.fit(x, (x + 1) * 1e-200, "linear", weight="y2")
     assert not found.ok and "Pondération" in found.message
+
+
+def test_doses_taken_for_logarithms_are_not_an_error():
+    x = np.array([1.0, 10, 100, 1000, 1e4, 1e5, 1e6, 1e7])
+    found = fitting.fit(x, 100 / (1 + x / 5e5), "hill4_log")
+    assert not found.ok or "EC50" in found.extra

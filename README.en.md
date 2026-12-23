@@ -10,8 +10,8 @@ statistics.
 
 The test suite runs on every commit on **Linux, macOS and Windows**, with
 Python 3.11 and 3.13. Every release ships a standalone application for all
-three systems, built and tested automatically; so far, only the Windows one
-has been run on a real machine.
+three systems, built and tested automatically; the Windows and Mac ones have
+been run on a real machine, the Linux one not yet.
 
 ![Plotea](docs/screenshot.png)
 
@@ -178,11 +178,12 @@ python -m plotea
   `sudo apt install libxcb-cursor0 libxkbcommon-x11-0` (Debian / Ubuntu).
   Helvetica and Arial are replaced automatically by Nimbus Sans or Liberation
   Sans; for output identical to the journals', install `fonts-liberation`.
-- **macOS**: the `Ctrl` shortcuts of this page are made with `⌘`. Building the
-  application needs Apple's tools: if `lipo` or `git` ask for the Xcode
-  license, accept it with `sudo xcodebuild -license`. Helvetica only ships as a system font
-  collection (`.ttc`), which matplotlib does not read reliably: Plotea uses
-  Arial, whose metrics are identical.
+- **macOS**: shortcuts are made with `⌘` (cmd) instead of `Ctrl`; they are
+  listed below for [each system](#shortcuts). Building the application needs
+  Apple's tools: if `lipo` or `git` ask for the Xcode license, accept it with
+  `sudo xcodebuild -license`. Helvetica only ships as a system font collection
+  (`.ttc`), which matplotlib does not read reliably: Plotea uses Arial, whose
+  metrics are identical.
 - **Windows**: Arial is used in place of Helvetica (identical metrics).
   **Avoid very long paths**: Qt's DLLs fail to load beyond the Windows path
   limit. Put the virtual environment in a short path, for example
@@ -211,8 +212,8 @@ the page in your browser, where you submit it. Without a GitHub account,
 
 ## Getting started
 
-1. **File ▸ Example datasets** loads a dataset ready to plot, or
-   **Import data** (`Ctrl+O`) opens a CSV/Excel file with a preview.
+1. **File ▸ Example datasets** loads a dataset ready to plot, or **Import
+   data** (`Ctrl+O`, or `⌘O` on a Mac) opens a CSV/Excel file with a preview.
 2. In the **Formatting** panel on the right, choose the plot type, then the
    X-axis column, the Y value columns and, optionally, a grouping column.
 3. Choose the journal **theme** in the toolbar.
@@ -220,7 +221,8 @@ the page in your browser, where you submit it. Without a GitHub account,
    the significance bars.
 5. **Export the figure**: the **Copy** (PNG to the clipboard) and **Export**
    buttons are in the main toolbar. SVG or PDF for a submission, PNG 600 dpi
-   for a document. Shortcuts `Ctrl+E` and `Ctrl+Shift+C`.
+   for a document. Shortcuts: `Ctrl+Shift+C` to copy and `Ctrl+E` to export
+   (`⇧⌘C` and `⌘E` on a Mac).
 
 ### Two data layouts
 
@@ -268,11 +270,11 @@ level to the next, is the measurement a quantity or a score? Plotea then
 suggests the analysis, says why, and sets it up: two-way ANOVA, repeated
 measures, mixed model when measurements are missing, rank tests for scores…
 
-The answer comes from the design of the experiment, never from the look of
-the data. The table serves to count and to warn: incomplete subjects, groups
-that are too small, wells or sections of one animal counted as several
-(their mean is then used, in a table of its own). Everything can be undone
-with Ctrl+Z.
+The answer comes from the design of the experiment, never from the look of the
+data. The table serves to count and to warn: incomplete subjects, groups that
+are too small, wells or sections of one animal counted as several (their mean
+is then used, in a table of its own). Everything can be undone with `Ctrl+Z`
+(`⌘Z` on a Mac).
 
 ### Paired tests
 
@@ -319,25 +321,25 @@ first be saved as `.pzfx` from Prism.
 
 ### Transforms
 
-**Data ▸ Transform** (`Ctrl+M`) derives a new table and never modifies the
-original: percent of control, 0 to 100 normalization, logarithms, z-score,
-baseline subtraction, ratio to a reference column, or mean of replicates with
-SD, SEM and n. The preview shows the result before you confirm, and the new
-table is named `<source> [transform]`.
+**Data ▸ Transform** (`Ctrl+M`, or `⌘M` on a Mac) derives a new table and
+never modifies the original: percent of control, 0 to 100 normalization,
+logarithms, z-score, baseline subtraction, ratio to a reference column, or
+mean of replicates with SD, SEM and n. The preview shows the result before you
+confirm, and the new table is named `<source> [transform]`.
 
 ### Composite figures
 
-**Plot ▸ New composite figure** (`Ctrl+Shift+T`) opens a tab that assembles
-several plots into one figure: grid of your choice, A/B/C letters in panel
-order, shareable X or Y axes. Each panel keeps its own theme, so a Nature-style
-dose-response curve can sit next to a Cell-style histogram. Export applies to
-the whole figure.
+**Plot ▸ New composite figure** (`Ctrl+Shift+T`, or `⇧⌘T` on a Mac) opens a
+tab that assembles several plots into one figure: grid of your choice, A/B/C
+letters in panel order, shareable X or Y axes. Each panel keeps its own theme,
+so a Nature-style dose-response curve can sit next to a Cell-style histogram.
+Export applies to the whole figure.
 
 ### Undo / redo
 
-`Ctrl+Z` and `Ctrl+Y` cover data editing, formatting, creating and deleting
-plots, transforms and composite figures. A burst of quick edits counts as a
-single step, as in a text editor.
+`Ctrl+Z` and `Ctrl+Y` (`⌘Z` and `⌘Y` on a Mac) cover data editing, formatting,
+creating and deleting plots, transforms and composite figures. A burst of
+quick edits counts as a single step, as in a text editor.
 
 ### Safe saving and earlier versions
 
@@ -489,17 +491,24 @@ for unbalanced designs), F, p and partial eta².
 
 ### Shortcuts
 
-| | |
-|---|---|
-| `Ctrl+O` | Import data |
-| `Ctrl+S` | Save the project |
-| `Ctrl+E` | Export the figure |
-| `Ctrl+T` | New plot |
-| `Ctrl+D` | Duplicate the plot |
-| `F2` | Rename the plot |
-| `Ctrl+Shift+C` | Copy the figure as PNG |
-| `Ctrl+C` / `Ctrl+V` | Copy / paste in the table |
-| `Del` | Clear the selected cells |
+| Windows and Linux | Mac | |
+|---|---|---|
+| `Ctrl+O` | `⌘O` | Import data |
+| `Ctrl+Shift+O` | `⇧⌘O` | Open a project |
+| `Ctrl+S` | `⌘S` | Save the project |
+| `Ctrl+E` | `⌘E` | Export the figure |
+| `Ctrl+Z` / `Ctrl+Y` | `⌘Z` / `⌘Y` | Undo / redo |
+| `Ctrl+T` | `⌘T` | New plot |
+| `Ctrl+Shift+T` | `⇧⌘T` | New composite figure |
+| `Ctrl+D` | `⌘D` | Duplicate the plot |
+| `F2` | `F2` | Rename the plot |
+| `Ctrl+M` | `⌘M` | Transform data |
+| `Ctrl+Shift+C` | `⇧⌘C` | Copy the figure as PNG |
+| `Ctrl+C` / `Ctrl+V` | `⌘C` / `⌘V` | Copy / paste in the table |
+| `Del` | `⌫` | Clear the selected cells |
+
+On a Mac, `⌘` is the cmd key, `⇧` the shift key and `⌫` the delete key. If
+`F2` changes the brightness of the screen there, press `fn` + `F2`.
 
 ---
 
@@ -604,8 +613,8 @@ dataset) and the test that checks Plotea computes it correctly.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # quick run, no window: 1629 tests, ~2 min
-pytest                      # 2014 tests, about 8 minutes
+pytest -m "not gui"         # quick run, no window: 1640 tests, ~2 min
+pytest                      # 2027 tests, about 8 minutes
 pytest tests/test_anova.py  # a single suite
 pytest -k paired            # a single topic (paired tests)
 ```
@@ -666,7 +675,7 @@ commit, and the CI always runs the whole suite.
 | `test_analysis_report.py` | analysis report: same numbers as the panel, attached data true to their fingerprint, nothing of what must stay out |
 | `test_report.py` | reporting a problem: nothing that names the study or the person, nothing lost when the link is too long |
 | `test_updates.py` | new versions: consent asked first, once a day, never the network in tests |
-| `test_docs.py` | Prism → Plotea page: every label quoted exists, links land, stated gaps still true |
+| `test_docs.py` | Prism → Plotea page: every label quoted exists, links land, stated gaps still true; README shortcuts also given for the Mac, and truly Plotea's |
 | `test_speed.py` | speed: stylesheet set once, before the widgets; quick run without windows |
 | `workflows/test_workflows.py` | whole sessions through the interface (import, columns, colours, renaming, undo, saving, reopening, in English) checked against oracles computed straight from the file |
 | `workflows/test_invariance.py` | row order, an unused column, style, saving: none changes a result, for every example |

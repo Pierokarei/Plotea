@@ -11,8 +11,8 @@ statistiques SciPy.
 La suite de tests est exécutée à chaque commit sous **Linux, macOS et
 Windows**, en Python 3.11 et 3.13. Chaque version publiée fournit une
 application autonome pour les trois systèmes, construite et testée
-automatiquement ; seule celle de Windows a été lancée sur une vraie machine à
-ce jour.
+automatiquement ; celles de Windows et du Mac ont été lancées sur une vraie
+machine, pas encore celle de Linux.
 
 ![Plotea](docs/screenshot.png)
 
@@ -188,9 +188,10 @@ python -m plotea
   Ubuntu). Les polices Helvetica/Arial sont remplacées automatiquement par
   Nimbus Sans ou Liberation Sans ; pour un rendu identique aux revues,
   installez `fonts-liberation`.
-- **macOS** — les raccourcis `Ctrl` de cette page se font avec `⌘`. Pour
-  construire l'application, les outils d'Apple doivent être utilisables : si
-  `lipo` ou `git` réclament la licence de Xcode, acceptez-la avec
+- **macOS** — les raccourcis se font avec `⌘` (cmd) au lieu de `Ctrl` ; ils
+  sont donnés plus bas pour [chaque système](#raccourcis). Pour construire
+  l'application, les outils d'Apple doivent être utilisables : si `lipo` ou
+  `git` réclament la licence de Xcode, acceptez-la avec
   `sudo xcodebuild -license`. Helvetica n'y existe que sous forme de
   collection système (`.ttc`), que matplotlib ne lit pas de façon fiable :
   Plotea emploie Arial, aux métriques identiques.
@@ -224,7 +225,8 @@ le rapport** permet de l'envoyer autrement.
 ## Prise en main
 
 1. **Fichier ▸ Jeux de données d'exemple** charge un jeu prêt à tracer, ou
-   **Importer des données** (`Ctrl+O`) ouvre un CSV/Excel avec aperçu.
+   **Importer des données** (`Ctrl+O`, ou `⌘O` sur Mac) ouvre un CSV/Excel
+   avec aperçu.
 2. Dans le panneau **Mise en forme** à droite, choisissez le type de
    graphique, puis la colonne d'axe X, les colonnes de valeurs Y, et
    éventuellement une colonne de regroupement.
@@ -233,8 +235,8 @@ le rapport** permet de l'envoyer autrement.
    tests et les barres de significativité.
 5. **Exporter la figure** : les boutons **Copier** (PNG dans le
    presse-papiers) et **Exporter** sont dans la barre d'outils principale. SVG
-   ou PDF pour une soumission, PNG 600 dpi pour un document. Raccourcis
-   `Ctrl+E` et `Ctrl+Maj+C`.
+   ou PDF pour une soumission, PNG 600 dpi pour un document. Raccourcis :
+   `Ctrl+Maj+C` pour copier et `Ctrl+E` pour exporter (`⇧⌘C` et `⌘E` sur Mac).
 
 ### Deux formats de données
 
@@ -286,10 +288,10 @@ met en place : ANOVA à deux facteurs, à mesures répétées, modèle mixte s'i
 manque des mesures, tests de rangs pour des scores…
 
 La réponse vient du plan de l'expérience, jamais de l'allure des données. La
-table sert à compter et à prévenir : sujets incomplets, effectifs trop
-petits, puits ou coupes d'un même animal comptés comme plusieurs (leur
-moyenne est alors utilisée, dans une table à part). Tout s'annule
-avec Ctrl+Z.
+table sert à compter et à prévenir : sujets incomplets, effectifs trop petits,
+puits ou coupes d'un même animal comptés comme plusieurs (leur moyenne est
+alors utilisée, dans une table à part). Tout s'annule avec `Ctrl+Z` (`⌘Z` sur
+Mac).
 
 ### Tests appariés
 
@@ -337,27 +339,28 @@ Les fichiers `.prism` de Prism 10 doivent d'abord être enregistrés en
 
 ### Transformations
 
-**Données ▸ Transformer** (`Ctrl+M`) dérive une nouvelle table sans jamais
-modifier l'originale : pourcentage du contrôle, normalisation de 0 à 100,
-logarithmes, score z, soustraction de la ligne de base, rapport à une colonne
-de référence, ou moyenne des réplicats avec SD, SEM et n. L'aperçu montre le
-résultat avant validation, et la table produite s'appelle
-`<source> [transformation]`.
+**Données ▸ Transformer** (`Ctrl+M`, ou `⌘M` sur Mac) dérive une nouvelle
+table sans jamais modifier l'originale : pourcentage du contrôle,
+normalisation de 0 à 100, logarithmes, score z, soustraction de la ligne de
+base, rapport à une colonne de référence, ou moyenne des réplicats avec SD,
+SEM et n. L'aperçu montre le résultat avant validation, et la table produite
+s'appelle `<source> [transformation]`.
 
 ### Figures composites
 
-**Graphique ▸ Nouvelle figure composite** (`Ctrl+Maj+T`) crée un onglet qui
-assemble plusieurs graphiques sur une seule figure : grille au choix, lettres
-A/B/C dans l'ordre des panneaux, axes X ou Y partageables. Chaque panneau garde
-sa propre thématique, donc une courbe dose-réponse en style Nature peut côtoyer
-un histogramme en style Cell. L'export vaut pour la figure entière.
+**Graphique ▸ Nouvelle figure composite** (`Ctrl+Maj+T`, ou `⇧⌘T` sur Mac)
+crée un onglet qui assemble plusieurs graphiques sur une seule figure : grille
+au choix, lettres A/B/C dans l'ordre des panneaux, axes X ou Y partageables.
+Chaque panneau garde sa propre thématique, donc une courbe dose-réponse en
+style Nature peut côtoyer un histogramme en style Cell. L'export vaut pour la
+figure entière.
 
 ### Annuler / rétablir
 
-`Ctrl+Z` et `Ctrl+Y` couvrent l'édition des données, la mise en forme, la
-création et la suppression de graphiques, les transformations et les figures
-composites. Une série de retouches rapprochées compte pour une seule étape,
-comme dans un éditeur de texte.
+`Ctrl+Z` et `Ctrl+Y` (`⌘Z` et `⌘Y` sur Mac) couvrent l'édition des données, la
+mise en forme, la création et la suppression de graphiques, les
+transformations et les figures composites. Une série de retouches rapprochées
+compte pour une seule étape, comme dans un éditeur de texte.
 
 ### Enregistrement sûr et versions précédentes
 
@@ -519,17 +522,24 @@ conviennent aux plans déséquilibrés — F, p et eta² partiel.
 
 ### Raccourcis
 
-| | |
-|---|---|
-| `Ctrl+O` | Importer des données |
-| `Ctrl+S` | Enregistrer le projet |
-| `Ctrl+E` | Exporter la figure |
-| `Ctrl+T` | Nouveau graphique |
-| `Ctrl+D` | Dupliquer le graphique |
-| `F2` | Renommer le graphique |
-| `Ctrl+Maj+C` | Copier la figure en PNG |
-| `Ctrl+C` / `Ctrl+V` | Copier / coller dans le tableur |
-| `Suppr` | Effacer les cellules sélectionnées |
+| Windows et Linux | Mac | |
+|---|---|---|
+| `Ctrl+O` | `⌘O` | Importer des données |
+| `Ctrl+Maj+O` | `⇧⌘O` | Ouvrir un projet |
+| `Ctrl+S` | `⌘S` | Enregistrer le projet |
+| `Ctrl+E` | `⌘E` | Exporter la figure |
+| `Ctrl+Z` / `Ctrl+Y` | `⌘Z` / `⌘Y` | Annuler / rétablir |
+| `Ctrl+T` | `⌘T` | Nouveau graphique |
+| `Ctrl+Maj+T` | `⇧⌘T` | Nouvelle figure composite |
+| `Ctrl+D` | `⌘D` | Dupliquer le graphique |
+| `F2` | `F2` | Renommer le graphique |
+| `Ctrl+M` | `⌘M` | Transformer les données |
+| `Ctrl+Maj+C` | `⇧⌘C` | Copier la figure en PNG |
+| `Ctrl+C` / `Ctrl+V` | `⌘C` / `⌘V` | Copier / coller dans le tableur |
+| `Suppr` | `⌫` | Effacer les cellules sélectionnées |
+
+Sur Mac, `⌘` est la touche cmd, `⇧` la touche Maj et `⌫` la touche effacer. Si
+`F2` y règle la luminosité de l'écran, appuyez sur `fn` + `F2`.
 
 ---
 
@@ -628,8 +638,8 @@ publié) et le test qui vérifie que Plotea la calcule correctement.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # série rapide, sans fenêtre : 1629 tests, ~2 min
-pytest                      # 2014 tests, environ 8 minutes
+pytest -m "not gui"         # série rapide, sans fenêtre : 1640 tests, ~2 min
+pytest                      # 2027 tests, environ 8 minutes
 pytest tests/test_anova.py  # une seule suite
 pytest -k paired            # un seul sujet (les tests appariés)
 ```
@@ -690,7 +700,7 @@ avant chaque commit, et la CI lance toujours la suite complète.
 | `test_analysis_report.py` | rapport d'analyse : mêmes nombres que le panneau, données jointes conformes à leur empreinte, rien de ce qui doit rester dehors |
 | `test_report.py` | signalement d'un problème : rien qui nomme l'étude ou la personne, rien de perdu si le lien est trop long |
 | `test_updates.py` | nouvelles versions : accord demandé d'abord, une fois par jour, jamais de réseau dans les tests |
-| `test_docs.py` | page Prism → Plotea : chaque libellé cité existe, liens valides, lacunes annoncées toujours vraies |
+| `test_docs.py` | page Prism → Plotea : chaque libellé cité existe, liens valides, lacunes annoncées toujours vraies ; raccourcis du README donnés aussi pour Mac et bien ceux de Plotea |
 | `test_speed.py` | rapidité : feuille de style posée une fois, avant les widgets ; série rapide sans fenêtre |
 | `workflows/test_workflows.py` | parcours complets par l'interface (import, colonnes, couleurs, renommage, annulation, enregistrement, réouverture, en anglais) comparés à des oracles calculés directement sur le fichier |
 | `workflows/test_invariance.py` | ordre des lignes, colonne inutile, style, enregistrement : aucun ne change un résultat, pour chaque exemple |

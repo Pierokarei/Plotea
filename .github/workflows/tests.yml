@@ -94,6 +94,10 @@ jobs:
         shell: bash
         run: |
           test -f pytest.log || exit 0
+          # d'abord les noms, courts : GitHub coupe une annotation a 4096
+          # caracteres, et la liste des echecs est tout a la fin
+          noms=$(grep -aE '^(FAILED|ERROR) ' pytest.log | cut -c1-200 | head -n 18 | tr -d '\r' | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}' || true)
+          echo "::error title=echecs ${{ matrix.os }} py${{ matrix.python }}::$noms"
           detail=$(tail -n 80 pytest.log | tr -d '\r' | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
           echo "::error title=pytest ${{ matrix.os }} py${{ matrix.python }}::$detail"
 
