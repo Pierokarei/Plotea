@@ -638,8 +638,8 @@ publié) et le test qui vérifie que Plotea la calcule correctement.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # série rapide, sans fenêtre : 1640 tests, ~2 min
-pytest                      # 2027 tests, environ 8 minutes
+pytest -m "not gui"         # série rapide, sans fenêtre : 1641 tests, ~2 min
+pytest                      # 2028 tests, environ 8 minutes
 pytest tests/test_anova.py  # une seule suite
 pytest -k paired            # un seul sujet (les tests appariés)
 ```

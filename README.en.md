@@ -613,8 +613,8 @@ dataset) and the test that checks Plotea computes it correctly.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # quick run, no window: 1640 tests, ~2 min
-pytest                      # 2027 tests, about 8 minutes
+pytest -m "not gui"         # quick run, no window: 1641 tests, ~2 min
+pytest                      # 2028 tests, about 8 minutes
 pytest tests/test_anova.py  # a single suite
 pytest -k paired            # a single topic (paired tests)
 ```

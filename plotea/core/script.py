@@ -2032,10 +2032,10 @@ def _volcano(w: _Writer):
               "(mean > 0).all(axis=1)))" if spec.volcano_effect == "log2"
               else "mean[second] - mean[first]")
     w.add(f"effect = {effect}",
-          "found = stats.ttest_ind_from_stats(mean[second], sd[second], "
-          "n[second],",
-          "                                   mean[first], sd[first], "
-          f"n[first]{equal})",
+          # arrays: some versions of SciPy refuse the columns of a table
+          "found = stats.ttest_ind_from_stats(",
+          "    *(part[name].to_numpy() for name in (second, first)",
+          f"      for part in (mean, sd, n)){equal})",
           "p = pd.Series(found.pvalue, index=mean.index)",
           "varies = (sd > 1e-14 * mean.abs()).any(axis=1) "
           "& (n >= 2).all(axis=1)",

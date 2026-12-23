@@ -187,7 +187,10 @@ def test_data_left_out_are_nowhere_in_the_file():
     project = project_of(ds)
     kept, bare = built(project), built(project, with_data=False)
     assert "P07" in kept.html() and str(ds.df["Avant"][6]) in kept.html()
-    assert "P07" not in bare.html() and not bare.data
+    # the picture is left out: its encoding holds any three letters
+    readable = re.sub(r"base64,[A-Za-z0-9+/=]+", "", bare.html())
+    assert len(readable) < len(bare.html()) and "Méthodes" in readable
+    assert "P07" not in readable and not bare.data
     assert not attached(bare.html())
     content = analysis_report.csv_bytes(ds.df)
     assert analysis_report.fingerprint(content) in bare.html()

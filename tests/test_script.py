@@ -656,6 +656,22 @@ def test_it_runs_alone(tmp_path):
     assert "from plotea" not in made.code
 
 
+def test_the_row_tests_are_given_arrays(monkeypatch):
+    """SciPy 1.17 fails on the columns of a table."""
+    from scipy import stats
+
+    real, given = stats.ttest_ind_from_stats, []
+
+    def strict(*values, **settings):
+        given.extend(type(v) for v in values)
+        return real(*values, **settings)
+    spec, df = example("proteome")
+    made = script.build(spec, df, "essai")
+    monkeypatch.setattr(stats, "ttest_ind_from_stats", strict)
+    assert script.check(made, "essai").ok
+    assert given == [np.ndarray] * 6
+
+
 def test_changed_data_are_noticed():
     spec, df = example("viability")
     made = script.build(spec, df, "essai")
