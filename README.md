@@ -4,7 +4,7 @@
 
 [![Tests](https://github.com/Pierokarei/Plotea/actions/workflows/tests.yml/badge.svg)](https://github.com/Pierokarei/Plotea/actions/workflows/tests.yml)
 
-Figures scientifiques de qualité publication, libres et gratuites — une
+Figures scientifiques de qualité publication, libres et gratuites - une
 alternative ouverte à GraphPad Prism. Interface PyQt6, moteur matplotlib,
 statistiques SciPy.
 
@@ -41,10 +41,10 @@ tout texte d'interface sans traduction.
 |---|---|
 | **Import** | CSV, TSV, TXT (séparateur et décimale détectés), Excel `.xlsx` / `.xlsm` / `.xls` multi-feuilles, collage depuis Excel, **fichiers GraphPad Prism `.pzfx`** |
 | **Types de graphiques** | courbes, nuages de points, histogrammes, boxplots, violin plots, barres avec erreurs (simples et groupées à deux facteurs), **courbes de survie Kaplan-Meier**, **tableaux de contingence** (barres empilées en pourcentages ou en effectifs), **avant/après apparié** (une ligne par sujet), **Bland-Altman** (concordance de deux méthodes de mesure), **cartes de chaleur** (valeurs, scores z, matrice de corrélation, classification hiérarchique), **courbes ROC** (aire sous la courbe de DeLong, seuil optimal, comparaison de marqueurs), **volcan** (un test t par ligne : gènes, protéines) |
-| **Thématiques** | Nature, Science, Cell, PNAS, Minimal, Grayscale — typographie, largeur de colonne et palette conformes aux instructions aux auteurs |
+| **Thématiques** | Nature, Science, Cell, PNAS, Minimal, Grayscale - typographie, largeur de colonne et palette conformes aux instructions aux auteurs |
 | **Export** | SVG, PDF, EPS (vectoriels, texte éditable) · PNG, TIFF, JPEG jusqu'à 1200 dpi (600 dpi par défaut) |
 | **Statistiques** | t de Student / Welch / apparié, Mann-Whitney, Wilcoxon, **ANOVA de Welch + Games-Howell ou Dunnett T3**, ANOVA + Tukey, Kruskal-Wallis, **Dunnett vs contrôle**, **ANOVA à mesures répétées** (avec correction de Greenhouse-Geisser), **modèle mixte** quand des mesures manquent (REML, Kenward-Roger, un ou deux facteurs), **Friedman + Dunn** (p exact pour les petits effectifs), **tests t multiples** (un par ligne), **log-rank** sur les courbes de survie, **test exact de Fisher et khi²** (avec ou sans correction de Yates) sur les tableaux de contingence, avec odds ratio, risque relatif et V de Cramér ; corrections Bonferroni / Šidák / Holm / Holm-Šidák / FDR ; **corrélation de Pearson ou de Spearman** avec IC 95 % ; **détection de valeurs aberrantes (Grubbs)** ; barres de significativité automatiques, y compris sur les barres groupées à deux facteurs |
-| **Ajustements** | linéaire, polynomial, exponentiel, logarithmique, puissance, Michaelis-Menten, Hill 4PL et **5PL asymétrique** (dose-réponse), gaussienne, sigmoïde — ajustés sur chaque réplicat comme Prism, avec R², erreurs types et bande de confiance 95 % ; **pondération 1/Y ou 1/Y²** ; **comparaison de courbes** par le test F de Prism (« l'EC50 de A diffère-t-elle de celle de B ? », ou une seule courbe pour toutes les séries) ; **dosage sur gamme étalon** (ELISA, Bradford, qPCR) : concentration des échantillons inconnus avec IC 95 %, réplicats moyennés, facteur de dilution, sans extrapolation hors des étalons ; **aire sous la courbe** (méthode des trapèzes, ligne de base Y = 0, première valeur ou valeur fixée, erreur type de Bailer) avec une aire par sujet et comparaison des groupes en un clic |
+| **Ajustements** | linéaire, polynomial, exponentiel, logarithmique, puissance, Michaelis-Menten, Hill 4PL et **5PL asymétrique** (dose-réponse), gaussienne, sigmoïde - ajustés sur chaque réplicat comme Prism, avec R², erreurs types et bande de confiance 95 % ; **pondération 1/Y ou 1/Y²** ; **comparaison de courbes** par le test F de Prism (« l'EC50 de A diffère-t-elle de celle de B ? », ou une seule courbe pour toutes les séries) ; **dosage sur gamme étalon** (ELISA, Bradford, qPCR) : concentration des échantillons inconnus avec IC 95 %, réplicats moyennés, facteur de dilution, sans extrapolation hors des étalons ; **aire sous la courbe** (méthode des trapèzes, ligne de base Y = 0, première valeur ou valeur fixée, erreur type de Bailer) avec une aire par sujet et comparaison des groupes en un clic |
 | **Figures composites** | plusieurs graphiques sur une même figure, grille au choix, lettres A/B/C automatiques, axes partageables |
 | **Transformations** | % du contrôle, normalisation 0-100, log10 / ln / log2, score z, soustraction de la ligne de base, rapport à une colonne, moyenne des réplicats |
 | **Projets** | fichiers `.plotea` contenant données + graphiques + figures composites, annuler/rétablir, styles réutilisables, export en lot, **copie de secours toutes les deux minutes** et récupération après incident, liste des projets récents |
@@ -98,7 +98,7 @@ tout texte d'interface sans traduction.
   regroupement des retouches rapides en une seule étape.
 - **Gros jeux de données** : au-delà de quelques milliers de points les
   séries sont rastérisées dans les sorties vectorielles et le nuage de points
-  individuels est plafonné à l'affichage — les statistiques, elles, utilisent
+  individuels est plafonné à l'affichage - les statistiques, elles, utilisent
   toujours toutes les valeurs. Un nuage de 120 000 points se rend en 0,2 s.
 - **Journal des erreurs** consultable (**Aide ▸ Journal des erreurs**) : ce que
   le moteur rattrape pour ne pas fermer la fenêtre y est conservé avec sa trace
@@ -116,7 +116,7 @@ tout texte d'interface sans traduction.
 
 Aucun Python à installer : téléchargez l'archive de votre système sur la
 page des [versions publiées](https://github.com/Pierokarei/Plotea/releases/latest),
-décompressez-la, lancez `Plotea`. Tout est inclus — l'interpréteur, Qt et la
+décompressez-la, lancez `Plotea`. Tout est inclus : l'interpréteur, Qt et la
 pile scientifique.
 
 | Système | Archive | Au premier lancement |
@@ -183,19 +183,19 @@ python -m plotea
 
 ### Notes par système
 
-- **Linux** — installez aussi les bibliothèques système de Qt si elles
+- **Linux** : installez aussi les bibliothèques système de Qt si elles
   manquent : `sudo apt install libxcb-cursor0 libxkbcommon-x11-0` (Debian /
   Ubuntu). Les polices Helvetica/Arial sont remplacées automatiquement par
   Nimbus Sans ou Liberation Sans ; pour un rendu identique aux revues,
   installez `fonts-liberation`.
-- **macOS** — les raccourcis se font avec `⌘` (cmd) au lieu de `Ctrl` ; ils
+- **macOS** : les raccourcis se font avec `⌘` (cmd) au lieu de `Ctrl` ; ils
   sont donnés plus bas pour [chaque système](#raccourcis). Pour construire
   l'application, les outils d'Apple doivent être utilisables : si `lipo` ou
   `git` réclament la licence de Xcode, acceptez-la avec
   `sudo xcodebuild -license`. Helvetica n'y existe que sous forme de
   collection système (`.ttc`), que matplotlib ne lit pas de façon fiable :
   Plotea emploie Arial, aux métriques identiques.
-- **Windows** — Arial est utilisée à la place de Helvetica (métriques
+- **Windows** : Arial est utilisée à la place de Helvetica (métriques
   identiques). **Évitez les chemins très longs** : les DLL de Qt échouent à se
   charger au-delà de la limite Windows. Placez l'environnement virtuel dans un
   chemin court, par exemple `C:\venvs\plotea`.
@@ -240,7 +240,7 @@ le rapport** permet de l'envoyer autrement.
 
 ### Deux formats de données
 
-**Format long** (recommandé) — une colonne décrit le groupe, une autre la
+**Format long** (recommandé) : une colonne décrit le groupe, une autre la
 valeur. Choisissez la colonne dans « Grouper par » :
 
 | Traitement | Viabilité |
@@ -249,7 +249,7 @@ valeur. Choisissez la colonne dans « Grouper par » :
 | Contrôle | 102.69 |
 | Drogue A | 82.14 |
 
-**Format large** — une colonne par groupe. Cochez plusieurs colonnes dans
+**Format large** : une colonne par groupe. Cochez plusieurs colonnes dans
 « Valeurs Y » :
 
 | Sain | Tumeur | Métastase |
@@ -257,7 +257,7 @@ valeur. Choisissez la colonne dans « Grouper par » :
 | 7.11 | 14.99 | 4.01 |
 | 11.94 | 11.09 | 12.35 |
 
-**Moyennes déjà calculées** — les chiffres d'un article, ou un tableau
+**Moyennes déjà calculées** : les chiffres d'un article, ou un tableau
 Prism saisi en moyenne / SD / N. Une ligne par groupe :
 
 | Régime | Moyenne | SD | n |
@@ -304,10 +304,10 @@ modèle mixte ou Friedman se choisissent explicitement.
 Un test apparié compare deux mesures du **même** sujet. Plotea a donc besoin
 de savoir qui est qui :
 
-- **Format long** — renseignez la colonne **Appariement** (sujet, patient,
+- **Format long** - renseignez la colonne **Appariement** (sujet, patient,
   réplicat) dans la section Statistiques. Sans elle, Plotea refuse de calculer
   plutôt que de comparer des observations sans rapport.
-- **Format large** — la ligne du tableau tient lieu d'appariement : la ligne 3
+- **Format large** - la ligne du tableau tient lieu d'appariement : la ligne 3
   de « Avant » et la ligne 3 de « Après » sont le même sujet.
 
 Un sujet dont une des deux mesures manque est écarté de la comparaison ;
@@ -392,7 +392,7 @@ reprend les données de l'article fondateur (Bland et Altman, *Lancet*,
 ### Cartes de chaleur
 
 Une ligne par élément (gène, échantillon…) nommée par « Grouper par », une
-colonne par condition cochée dans « Valeurs Y » — ou, en format long, les
+colonne par condition cochée dans « Valeurs Y » - ou, en format long, les
 lignes dans « Grouper par » et les colonnes dans « Sous-groupe ». Les cases
 montrent les valeurs, le score z par ligne (l'usage pour l'expression
 génique) ou par colonne, ou la corrélation entre colonnes (Pearson ou
@@ -443,7 +443,7 @@ Ajustements, avec la valeur de chaque série et la valeur commune.
 ### Dosage sur gamme étalon
 
 ELISA, Bradford, BCA, qPCR : étalons et échantillons dans la même table XY,
-comme dans Prism — la concentration des étalons en X, **la colonne X des
+comme dans Prism : la concentration des étalons en X, **la colonne X des
 échantillons laissée vide**. Choisissez un modèle (4PL, droite…) dans
 Ajustement de courbe et cochez **Doser les inconnues** ; deux colonnes
 facultatives donnent le nom des échantillons et leur facteur de dilution.
@@ -474,7 +474,7 @@ glucose ».
 ### Courbes ROC
 
 Une colonne de diagnostic à deux valeurs (malade / sain) et une colonne par
-marqueur — ou, comme dans Prism, deux colonnes de valeurs : les sains, puis
+marqueur - ou, comme dans Prism, deux colonnes de valeurs : les sains, puis
 les malades. Le graphique **ROC** trace la sensibilité contre 100 % −
 spécificité ; l'onglet **ROC** donne l'aire sous la courbe avec son IC 95 %
 (DeLong) et sa p contre 0,5, le seuil optimal (indice de Youden) avec
@@ -517,8 +517,8 @@ au-dessus des paires concernées. Le tableau descriptif détaille les cellules
 « catégorie / sous-groupe ».
 
 L'onglet **ANOVA 2 facteurs** du panneau Analyses donne l'effet de chaque
-facteur et leur interaction, avec sommes des carrés de type III — celles qui
-conviennent aux plans déséquilibrés — F, p et eta² partiel.
+facteur et leur interaction, avec sommes des carrés de type III - celles qui
+conviennent aux plans déséquilibrés - F, p et eta² partiel.
 
 ### Raccourcis
 
@@ -728,5 +728,5 @@ Les sorties visuelles sont écrites dans `tests/_out/`.
 
 ## Licence
 
-MIT — voir [LICENSE](LICENSE). Plotea n'est affilié ni à GraphPad, ni aux
+MIT - voir [LICENSE](LICENSE). Plotea n'est affilié ni à GraphPad, ni aux
 revues dont les styles sont imités.

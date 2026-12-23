@@ -181,7 +181,7 @@ class PlotCanvas(QWidget):
             self.canvas.draw()
         except Exception as exc:
             diagnostics.exception("Figure impossible à dessiner", exc)
-            message = tr("Erreur de rendu : {error} — détails dans Aide > "
+            message = tr("Erreur de rendu : {error} - détails dans Aide > "
                          "Journal.").format(
                              error=str(exc).strip().split("\n")[-1][:200])
             info.warnings.append(message)

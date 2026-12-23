@@ -8,7 +8,7 @@ Aucune installation de Python n'est nécessaire : chaque archive contient tout
 ce qu'il faut. Téléchargez celle de votre système dans la liste **Assets**
 en bas de cette page.
 
-### Windows 10 / 11 — `Plotea-{version}-windows.zip`
+### Windows 10 / 11 - `Plotea-{version}-windows.zip`
 
 1. Faites un clic droit sur l'archive téléchargée → **Extraire tout…**
    Ne lancez pas Plotea depuis l'intérieur du zip : il ne trouverait pas ses
@@ -19,7 +19,7 @@ en bas de cette page.
    **Exécuter quand même**. Ce message apparaît parce que Plotea n'est pas
    signé par un certificat payant ; il ne revient pas ensuite.
 
-### macOS 14.4 ou plus récent (puces Apple M1 et suivantes) — `Plotea-{version}-macos.zip`
+### macOS 14.4 ou plus récent (puces Apple M1 et suivantes) - `Plotea-{version}-macos.zip`
 
 1. Ouvrez l'archive : elle donne **`Plotea.app`**. Glissez-la dans le
    dossier **Applications**.
@@ -34,7 +34,7 @@ en bas de cette page.
 Les Mac à processeur Intel ne sont pas encore pris en charge par cette
 archive ; Plotea s'y installe depuis les sources (voir le README).
 
-### Linux — `Plotea-{version}-linux.tar.gz`
+### Linux - `Plotea-{version}-linux.tar.gz`
 
 Construit sur Ubuntu 24.04 : il demande une distribution de la même
 génération ou plus récente.
@@ -64,7 +64,7 @@ détail technique utile, sans vos données. Si Plotea ne démarre pas, écrivez-
 No Python installation is needed: each archive contains everything. Download
 the one for your system from the **Assets** list at the bottom of this page.
 
-### Windows 10 / 11 — `Plotea-{version}-windows.zip`
+### Windows 10 / 11 - `Plotea-{version}-windows.zip`
 
 1. Right-click the downloaded archive → **Extract All…**
    Do not run Plotea from inside the zip: it would not find its files.
@@ -73,7 +73,7 @@ the one for your system from the **Assets** list at the bottom of this page.
    **More info**, then **Run anyway**. This message appears because Plotea is
    not signed with a paid certificate; it does not come back afterwards.
 
-### macOS 14.4 or later (Apple M1 chips and later) — `Plotea-{version}-macos.zip`
+### macOS 14.4 or later (Apple M1 chips and later) - `Plotea-{version}-macos.zip`
 
 1. Open the archive: it contains **`Plotea.app`**. Drag it into the
    **Applications** folder.
@@ -87,7 +87,7 @@ the one for your system from the **Assets** list at the bottom of this page.
 Intel Macs are not supported by this archive yet; Plotea installs there from
 source (see the README).
 
-### Linux — `Plotea-{version}-linux.tar.gz`
+### Linux - `Plotea-{version}-linux.tar.gz`
 
 Built on Ubuntu 24.04: it needs a distribution of the same generation or
 newer.

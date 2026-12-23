@@ -370,7 +370,7 @@ of the original paper (Bland and Altman, *Lancet*, 1986).
 ### Heat maps
 
 One row per item (gene, sample…) named by "Group by", one column per
-condition ticked under "Y values" — or, in long format, the rows in
+condition ticked under "Y values" - or, in long format, the rows in
 "Group by" and the columns in "Subgroup". The cells show the values,
 the z-score by row (the usage for gene expression) or by column, or
 the correlation between columns (Pearson or Spearman); rows and columns can be reordered
@@ -417,7 +417,7 @@ with each series' value and the shared one.
 ### Standard curve assays
 
 ELISA, Bradford, BCA, qPCR: standards and samples in one XY table, as in
-Prism — the standards' concentration in X, **the samples' X left empty**.
+Prism: the standards' concentration in X, **the samples' X left empty**.
 Choose a model (4PL, straight line…) under Curve fit and tick **Quantify
 unknowns**; two optional columns give the sample names and their dilution
 factor. Replicates of a sample are averaged, the concentration read off the
@@ -445,7 +445,7 @@ should be. Example "Glucose tolerance".
 ### ROC curves
 
 A diagnosis column with two values (diseased / healthy) and one column per
-marker — or, as in Prism, two columns of values: the healthy, then the
+marker - or, as in Prism, two columns of values: the healthy, then the
 diseased. The **ROC** plot draws sensitivity against 100 % − specificity;
 the **ROC** tab gives the area under the curve with its 95 % CI (DeLong)
 and its P value against 0.5, the optimal cut-off (Youden's index) with

@@ -46,7 +46,7 @@ le panneau **« Mise en forme »** :
   **« Axe X »** pour les courbes.
 
 Deux dispositions sont acceptées : le **format long** (une ligne par
-mesure, une colonne qui dit le groupe — le plus souple) et le **format
+mesure, une colonne qui dit le groupe - le plus souple) et le **format
 large** (une colonne par groupe, comme dans un tableau Colonnes de Prism).
 Le [README](../README.md#deux-formats-de-données) les détaille.
 

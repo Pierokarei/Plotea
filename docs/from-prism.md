@@ -42,7 +42,7 @@ and the **columns** it uses are then chosen in the **“Formatting”** panel:
   of groups), **“Subgroup”** (a second factor), **“X axis”** for curves.
 
 Two layouts are accepted: the **long format** (one row per measurement, a
-column saying the group — the most flexible) and the **wide format** (one
+column saying the group - the most flexible) and the **wide format** (one
 column per group, as in a Prism Column table). The
 [README](../README.en.md#two-data-layouts) describes both.
 

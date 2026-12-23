@@ -281,7 +281,7 @@ class MainWindow(QMainWindow):
             for button in dock.findChildren(QAbstractButton):
                 tip = self.DOCK_TIPS.get(button.objectName())
                 if tip:
-                    button.setToolTip(f"{tr(tip)} — {dock.windowTitle()}")
+                    button.setToolTip(f"{tr(tip)} - {dock.windowTitle()}")
 
     def _act(self, text, slot, shortcut=None, icon=None, tip=""):
         action = QAction(text, self)

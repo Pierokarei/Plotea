@@ -2570,7 +2570,7 @@ def _draw_into(ax, spec: PlotSpec, df: pd.DataFrame, info: RenderInfo,
             tr("Rendu de « {name} » ({kind})").format(
                 name=spec.name, kind=spec.plot_type), exc)
         info.warnings.append(
-            tr("Erreur de rendu : {error} — détails dans Aide > Journal."
+            tr("Erreur de rendu : {error} - détails dans Aide > Journal."
                ).format(error=exc))
         positions, tops = {}, {}
 
