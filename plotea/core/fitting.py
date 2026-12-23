@@ -602,6 +602,12 @@ def fit(x, y, model_name: str, n_points: int = 200,
                          message=tr("Convergence impossible ({error})."
                                     ).format(error=exc))
 
+    if not (np.isfinite(w).all() and w.sum() > 0):
+        return FitResult(model_name, {}, {}, float("nan"), float("nan"),
+                         float("nan"), int(x.size), "", np.array([]),
+                         np.array([]), ok=False,
+                         message=tr("Pondération impossible : la courbe "
+                                    "touche zéro."))
     sizes = model.sizes(*_own_units(model, x, y))
     resid = y - model.func(x, *popt)
     # weighted, the horizontal line R2 compares with is weighted too

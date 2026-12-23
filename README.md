@@ -565,6 +565,8 @@ export.save_figure(figure, export.ExportOptions("figure.png", "PNG (raster)",
 plotea/
   core/            moteur, sans aucune dépendance à Qt
     cells.py       ce que vaut une cellule : importée, tapée ou collée
+    checked.py     réglages lus dans un fichier, vérifiés un à un
+    guards.py      valeurs infinies, formules illisibles : dit, jamais fatal
     dataset.py     import CSV/Excel, nettoyage, remise en forme
     themes.py      thématiques de journaux (rcParams + palettes)
     plotspec.py    description sérialisable d'une figure
@@ -626,8 +628,8 @@ publié) et le test qui vérifie que Plotea la calcule correctement.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # série rapide, sans fenêtre : 1504 tests, ~2 min
-pytest                      # 1884 tests, environ 8 minutes
+pytest -m "not gui"         # série rapide, sans fenêtre : 1629 tests, ~2 min
+pytest                      # 2014 tests, environ 8 minutes
 pytest tests/test_anova.py  # une seule suite
 pytest -k paired            # un seul sujet (les tests appariés)
 ```
@@ -683,6 +685,7 @@ avant chaque commit, et la CI lance toujours la suite complète.
 | `test_session.py` | icône, disposition mémorisée, dernier dossier |
 | `test_right_results.py` | ajustements identiques quelle que soit l'unité (heures ou secondes, µmol/L ou mol/L), survie codée 0/1, 1/2 ou oui/non, pas d'ANOVA à deux facteurs avec une combinaison vide, corrections de p sans les comparaisons impossibles |
 | `test_no_data_lost.py` | cellule rouverte sans perdre de chiffre, collage avec cases vides et colonnes en plus, import des « NA », « 001 » et « <0,01 », table absente d'un projet, demande avant d'écraser un fichier, une copie de secours par fenêtre |
+| `test_hostile_files.py` | projet abîmé ou piégé refusé ou réparé en le disant, archive qui sature la mémoire, fichier Prism avec DTD, valeurs infinies ou constantes, formule illisible, journal borné |
 | `test_script.py` | script Python exporté : pour chaque type de graphique, test, modèle et correction, il s'exécute, retrouve les résultats de Plotea et dessine la même figure ; aucun réglage d'un projet n'y devient du code |
 | `test_analysis_report.py` | rapport d'analyse : mêmes nombres que le panneau, données jointes conformes à leur empreinte, rien de ce qui doit rester dehors |
 | `test_report.py` | signalement d'un problème : rien qui nomme l'étude ou la personne, rien de perdu si le lien est trop long |

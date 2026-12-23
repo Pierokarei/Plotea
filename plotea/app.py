@@ -357,10 +357,13 @@ def open_arguments(window, argv: list[str]) -> bool:
     explanation at all.
     """
     from .core.project import Project
+    from .ui.widgets import may_unpack
 
     for arg in argv[1:]:
         if not arg.lower().endswith(".plotea"):
             continue
+        if not may_unpack(window, arg):
+            return False
         try:
             window.project = Project.load(arg)
         except Exception as exc:
@@ -372,6 +375,7 @@ def open_arguments(window, argv: list[str]) -> bool:
             return False
         window._reload_all(0)
         window._update_title()
+        window.files.tell_what_is_missing(arg)
         return True
     return False
 

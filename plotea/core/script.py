@@ -34,7 +34,7 @@ from matplotlib.figure import Figure
 
 from .. import __version__
 from ..i18n import tr
-from . import fitting, plotting, script_parts  # noqa: F401 (see COPIED)
+from . import fitting, guards, plotting, script_parts  # noqa: F401 (see COPIED)
 from . import stats as st
 from .enums import CORRECTION, FIT_MODEL, PLOT_TYPE, STATS_TEST
 from .plotspec import PlotSpec
@@ -535,7 +535,8 @@ def _finish_figure(w: _Writer, series: bool = False, limits: bool = True):
         if getattr(spec, kind):
             w.add(f"ax.set_{kind}({getattr(spec, kind)!r})")
     for axis in "xy":
-        if getattr(spec, "log_" + axis):
+        # as drawn: asked where nothing is positive, it was refused
+        if getattr(w.axes[0], f"get_{axis}scale")() == "log":
             w.add(f'ax.set_{axis}scale("log")')
     for axis, low, high, names in (
             ("x", spec.xmin, spec.xmax, ("left", "right")),
@@ -2180,14 +2181,15 @@ def build(spec: PlotSpec, df: pd.DataFrame, stem: str) -> Script:
     except (TypeError, ValueError, AttributeError) as exc:
         return Script(problem=tr("Un réglage du graphique est illisible "
                                  "({error}).").format(error=exc))
-    df = df.reset_index(drop=True)
+    ignored: list[str] = []
+    spec, df = guards.usable(spec, df.reset_index(drop=True), ignored)
     figure = Figure(figsize=(spec.width_mm / 25.4, spec.height_mm / 25.4))
     info = plotting.render(figure, spec, df)
     lost, _ = plotting.missing_columns(spec, df)
     if lost or not (info.series or info.groups):
         return Script(problem="\n".join(info.warnings)
                       or tr("Aucune donnée à tracer"))
-    notes: list[str] = []
+    notes: list[str] = ignored
     w = _Writer(spec, df, info, notes)
     w.wants_brackets, w.comparison, w.axes = False, "", figure.axes
     WRITERS[spec.plot_type](w)

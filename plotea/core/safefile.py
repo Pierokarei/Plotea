@@ -15,6 +15,7 @@ import shutil
 import stat
 import tempfile
 import time
+import zipfile
 
 from ..i18n import tr
 
@@ -93,6 +94,26 @@ def open_read(path: str):
             if attempt == REPLACE_TRIES - 1:
                 raise
             time.sleep(0.05 * 2 ** attempt)
+
+
+#: An archive that unpacks to more than this, and to this many times its
+#: size, was made to fill the memory - or holds an enormous empty table.
+UNPACKED = 200_000_000
+TIMES = 100
+
+
+def swollen(path: str) -> int:
+    """The bytes an archive unpacks to when that is out of all proportion
+    with its size, else 0; 0 too for a file that is not an archive.
+
+    The sizes are those the archive declares: zipfile reads no more."""
+    try:
+        with open_read(path) as handle, zipfile.ZipFile(handle) as archive:
+            size = sum(info.file_size for info in archive.infolist())
+        packed = max(os.path.getsize(path), 1)
+    except (OSError, zipfile.BadZipFile, ValueError, NotImplementedError):
+        return 0
+    return size if size > UNPACKED and size > TIMES * packed else 0
 
 
 def replace(partial: str, target: str):

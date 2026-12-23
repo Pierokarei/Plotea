@@ -55,9 +55,10 @@ def _meta(path: str) -> dict:
     try:
         with safefile.open_read(path) as handle, \
                 zipfile.ZipFile(handle) as archive:
-            return json.loads(archive.read("project.json").decode("utf-8"))
+            meta = json.loads(archive.read("project.json").decode("utf-8"))
     except Exception:
         return {}
+    return meta if isinstance(meta, dict) else {}
 
 
 def archive(path: str, project_id: str) -> str | None:
@@ -82,14 +83,16 @@ def archive(path: str, project_id: str) -> str | None:
     stem = f"{saved.strftime(STAMP)}-{digest[:8]}"
     copy = os.path.join(target_folder, stem + ".plotea")
     safefile.copy(path, copy)
-    datasets = meta.get("datasets", [])
+    def count(key):
+        listed = meta.get(key)
+        return len(listed) if isinstance(listed, list) else 0
     safefile.write_text(os.path.join(target_folder, stem + ".json"),
                         json.dumps({
                             "saved": saved.isoformat(),      # two saves may share a second
                             "origin": os.path.abspath(path),
                             "name": meta.get("name", ""),
-                            "tables": len(datasets),
-                            "plots": len(meta.get("plots", [])),
+                            "tables": count("datasets"),
+                            "plots": count("plots"),
                             "size": os.path.getsize(copy),
                             "sha256": digest,
                         }, ensure_ascii=False, indent=1))
@@ -111,8 +114,8 @@ def versions(project_id: str) -> list[dict]:
         try:
             with open(path[:-len(".plotea")] + ".json",
                       encoding="utf-8") as handle:
-                info = json.load(handle)
-        except (OSError, ValueError):
+                info = dict(json.load(handle))
+        except (OSError, ValueError, TypeError):
             pass                       # the archive alone is enough
         try:
             saved = datetime.fromisoformat(info["saved"])

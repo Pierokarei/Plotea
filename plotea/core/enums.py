@@ -76,6 +76,11 @@ class Enum:
             return self.legacy[text]
         return self.default
 
+    def knows(self, text: str) -> bool:
+        """Whether normalise() recognises this text, or falls back."""
+        return (text in self._by_key or text in self._by_label
+                or text in self.legacy)
+
     def __contains__(self, key: str) -> bool:
         return key in self._by_key
 

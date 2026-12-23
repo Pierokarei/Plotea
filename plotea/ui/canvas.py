@@ -24,7 +24,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from ..core import export, plotting
+from ..core import diagnostics, export, guards, plotting
 from ..core import panel as panel_mod
 from ..core.plotspec import PlotSpec
 from ..core.themes import get_theme
@@ -145,7 +145,7 @@ class PlotCanvas(QWidget):
 
         info = plotting.render(self.figure, spec, df)
         self.last_info = info
-        self.canvas.draw()
+        self._draw(info)
         self.size_label.setText(
             tr("{w:.0f} x {h:.0f} mm   |   thème {theme}   |   zoom {zoom:.0f} %"
                ).format(w=w_mm, h=h_mm, theme=spec.theme,
@@ -166,13 +166,29 @@ class PlotCanvas(QWidget):
         self.canvas.updateGeometry()
         info = panel_mod.render_panel(self.figure, panel, specs, frames)
         self.last_info = info
-        self.canvas.draw()
+        self._draw(info)
         self.size_label.setText(
             tr("{w:.0f} x {h:.0f} mm   |   {count} panneau(x)   |   zoom {zoom:.0f} %"
                ).format(w=w_mm, h=h_mm, count=info.drawn,
                         zoom=self._zoom * 100))
         self.rendered.emit(info)
         return info
+
+    def _draw(self, info):
+        """Draw the figure; one that cannot be is replaced by the reason, or
+        every repaint of the window would fail again."""
+        try:
+            self.canvas.draw()
+        except Exception as exc:
+            diagnostics.exception("Figure impossible à dessiner", exc)
+            message = tr("Erreur de rendu : {error} — détails dans Aide > "
+                         "Journal.").format(
+                             error=str(exc).strip().split("\n")[-1][:200])
+            info.warnings.append(message)
+            self.figure.clear()
+            self.figure.text(0.5, 0.5, guards.literal(message), ha="center",
+                             va="center", wrap=True, color="#999999")
+            self.canvas.draw()
 
     def refresh(self):
         if self._spec is not None:

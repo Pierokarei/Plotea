@@ -1020,8 +1020,9 @@ def contingency_effects(table) -> list[dict]:
     """
     counts = _trimmed(table)
     rows = []
-    if counts.ndim != 2 or min(counts.shape) < 2:
-        return rows
+    if counts.ndim != 2 or min(counts.shape) < 2 \
+            or np.any(counts < 0) or np.any(counts != np.round(counts)):
+        return rows                      # not counts: contingency() says so
     if counts.shape == (2, 2):
         a, b, c, d = counts.ravel()
         # the difference of proportions needs no correction: from raw counts

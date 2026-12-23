@@ -17,7 +17,7 @@ from ..core.dataset import empty_dataset
 from ..core.plotspec import PlotSpec
 from ..core.project import Project
 from ..i18n import tr
-from .widgets import may_replace
+from .widgets import may_replace, may_unpack
 
 FILTER = "Projet Plotea (*.plotea)"
 
@@ -164,6 +164,8 @@ class ProjectFiles(QObject):
 
     def load(self, path: str) -> bool:
         window = self.window
+        if not may_unpack(window, path):
+            return False
         window.memory.remember_dir(path)
         try:
             window.project = Project.load(path)
@@ -183,16 +185,20 @@ class ProjectFiles(QObject):
         self.update_title()
         window.memory.remember_project(path)
         project_mod.clear_recovery()
-        if window.project.load_warnings:
-            for warning in window.project.load_warnings:
-                diagnostics.LOG.record("Projet incomplet", warning, path)
-            window.statusBar().showMessage(
-                tr("Projet ouvert, mais incomplet : {details}").format(
-                    details="; ".join(tr(w) for w in
-                                      window.project.load_warnings)), 12000)
-        else:
+        if not self.tell_what_is_missing(path):
             window.statusBar().showMessage(tr("Projet ouvert : {path}").format(path=path), 4000)
         return True
+
+    def tell_what_is_missing(self, path: str) -> bool:
+        """What could not be read back in the project just opened, if any."""
+        found = self.window.project.load_warnings
+        for warning in found:
+            diagnostics.LOG.record("Projet incomplet", warning, path)
+        if found:
+            self.window.statusBar().showMessage(
+                tr("Projet ouvert, mais incomplet : {details}").format(
+                    details="; ".join(found)), 12000)
+        return bool(found)
 
     def _offer_version(self, path: str, error, latest: dict) -> bool:
         """A file that no longer opens: offer the last version kept of it."""

@@ -18,6 +18,7 @@ import os
 import string
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
+from xml.parsers import expat
 
 import numpy as np
 import pandas as pd
@@ -102,13 +103,21 @@ def _parse(path: str):
             "Les fichiers .prism de Prism 10 ne sont pas lisibles en dehors "
             "de Prism. Dans Prism, enregistrez le projet au format .pzfx, "
             "puis importez ce fichier."))
-    with open(path, "rb") as handle:
-        head = handle.read(4096)
-    # Prism never writes a DTD; refusing one keeps entity tricks out
-    if b"<!DOCTYPE" in head or b"<!ENTITY" in head:
+    def refuse(*_):
         raise PzfxError(tr("Ce fichier n'est pas un fichier Prism .pzfx."))
+
+    # Prism never writes a DTD; refusing one keeps entity tricks out. Asked
+    # of the parser, which finds it in any encoding and wherever it starts
+    guard = expat.ParserCreate()
+    guard.StartDoctypeDeclHandler = refuse
     try:
+        with open(path, "rb") as handle:
+            guard.ParseFile(handle)
         root = ET.parse(path).getroot()
+    except expat.ExpatError as exc:
+        raise PzfxError(tr(
+            "Ce fichier n'est pas un fichier Prism .pzfx lisible ({error})."
+        ).format(error=exc)) from exc
     except ET.ParseError as exc:
         raise PzfxError(tr(
             "Ce fichier n'est pas un fichier Prism .pzfx lisible ({error})."

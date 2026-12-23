@@ -15,6 +15,8 @@ from datetime import datetime
 from ..i18n import tr
 
 MAX_ENTRIES = 200
+#: The log file is cut to half of this when it grows beyond.
+MAX_BYTES = 2_000_000
 LOG_NAME = "plotea-erreurs.log"
 
 
@@ -68,6 +70,7 @@ class Log:
         if not self.path:
             return
         try:
+            self._shorten_file()
             with open(self.path, "a", encoding="utf-8") as handle:
                 handle.write(f"{datetime.now().isoformat()} {entry.context} :"
                              f" {entry.summary}\n")
@@ -76,6 +79,19 @@ class Log:
                     handle.write("\n")
         except OSError:
             self.path = ""          # read-only install: stay in memory only
+
+
+    def _shorten_file(self):
+        """Keep the end of a log grown too long: a fault met at each redraw
+        would otherwise fill the disk."""
+        if not os.path.exists(self.path) \
+                or os.path.getsize(self.path) <= MAX_BYTES:
+            return
+        with open(self.path, "rb") as handle:
+            handle.seek(-MAX_BYTES // 2, os.SEEK_END)
+            end = handle.read().partition(b"\n")[2]
+        with open(self.path, "wb") as handle:
+            handle.write(end)
 
 
 #: The log the whole application writes to.

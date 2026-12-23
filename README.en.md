@@ -542,6 +542,8 @@ same whatever the language.
 plotea/
   core/            engine, with no dependency on Qt
     cells.py       what a cell holds: imported, typed or pasted
+    checked.py     settings read from a file, checked one by one
+    guards.py      infinite values, unreadable formulas: said, never fatal
     dataset.py     CSV/Excel import, cleaning, reshaping
     themes.py      journal themes (rcParams + palettes)
     plotspec.py    serializable description of a figure
@@ -602,8 +604,8 @@ dataset) and the test that checks Plotea computes it correctly.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # quick run, no window: 1504 tests, ~2 min
-pytest                      # 1884 tests, about 8 minutes
+pytest -m "not gui"         # quick run, no window: 1629 tests, ~2 min
+pytest                      # 2014 tests, about 8 minutes
 pytest tests/test_anova.py  # a single suite
 pytest -k paired            # a single topic (paired tests)
 ```
@@ -659,6 +661,7 @@ commit, and the CI always runs the whole suite.
 | `test_session.py` | icon, remembered layout, last folder |
 | `test_right_results.py` | same fits whatever the unit (hours or seconds, µmol/L or mol/L), survival coded 0/1, 1/2 or yes/no, no two-way ANOVA with an empty combination, p-value corrections without the comparisons that cannot be made |
 | `test_no_data_lost.py` | a cell reopened without losing a digit, pasting with empty cells and extra columns, importing “NA”, “001” and “<0.01”, a table missing from a project, asking before a file is overwritten, one backup copy per window |
+| `test_hostile_files.py` | damaged or trap project refused, or repaired and said so, archive that fills the memory, Prism file with a DTD, infinite or constant values, unreadable formula, bounded log |
 | `test_script.py` | exported Python script: for each type of plot, test, model and correction, it runs, finds Plotea's results and draws the same figure; no setting of a project becomes code in it |
 | `test_analysis_report.py` | analysis report: same numbers as the panel, attached data true to their fingerprint, nothing of what must stay out |
 | `test_report.py` | reporting a problem: nothing that names the study or the person, nothing lost when the link is too long |

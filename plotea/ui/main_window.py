@@ -65,7 +65,13 @@ from .session import SessionMemory
 from .stats_view import StatsPanel
 from .style import build_qss, palette_colors
 from .updates import Banner, UpdateNotifier
-from .widgets import may_replace, refresh_icons, set_icon_color, tag_icon
+from .widgets import (
+    may_replace,
+    may_unpack,
+    refresh_icons,
+    set_icon_color,
+    tag_icon,
+)
 
 APP_NAME = "Plotea"
 VERSION = __version__
@@ -565,6 +571,8 @@ class MainWindow(QMainWindow):
         self._remember_dir(path)
         if os.path.splitext(path)[1].lower() in (".pzfx", ".prism"):
             self.import_prism(path)
+            return
+        if not may_unpack(self, path):
             return
         dlg = ImportDialog(path, self)
         if dlg.exec() != ImportDialog.DialogCode.Accepted or not dlg.datasets:

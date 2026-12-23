@@ -24,7 +24,7 @@ import numpy as np
 import pandas as pd
 
 from ..i18n import tr
-from . import diagnostics, safefile, versions
+from . import checked, diagnostics, safefile, versions
 from .dataset import Dataset
 from .panel import Panel
 from .plotspec import STYLE_FIELDS, PlotSpec
@@ -59,7 +59,8 @@ def _read_table(handle, kinds: dict | None) -> pd.DataFrame:
     Files saved before the kinds were recorded are read the same way, the
     kinds guessed.
     """
-    text = [name for name, kind in (kinds or {}).items() if kind == "text"]
+    kinds = kinds if isinstance(kinds, dict) else {}
+    text = [name for name, kind in kinds.items() if kind == "text"]
     try:
         return pd.read_csv(handle, keep_default_na=False, na_values=[""],
                            float_precision="round_trip",
@@ -357,36 +358,100 @@ class Project:
 
     @classmethod
     def load(cls, path: str) -> "Project":
-        with safefile.open_read(path) as handle, \
-                zipfile.ZipFile(handle) as zf:
-            meta = json.loads(zf.read("project.json").decode("utf-8"))
+        unfit: list[str] = []
+        with safefile.open_read(path) as handle, _archive(handle) as zf:
+            meta = _description(zf)
             datasets = []
             missing = []
-            for entry in meta.get("datasets", []):
+            names = set()
+            for number, entry in enumerate(_dicts(meta, "datasets"), 1):
+                name = _label(entry.get("name"), tr(
+                    "Table {number}").format(number=number), names)
                 try:
-                    with zf.open(entry["file"]) as fh:
+                    with zf.open(str(entry.get("file"))) as fh:
                         df = _read_table(fh, entry.get("columns"))
                 except KeyError:
                     # listed but absent: say so rather than open a project
                     # that silently lacks a table
-                    missing.append(entry.get("name") or entry.get("file", "?"))
+                    missing.append(name)
                     continue
-                datasets.append(Dataset(entry["name"], df,
-                                        entry.get("source", ""),
-                                        entry.get("sheet", ""),
-                                        entry.get("notes", "")))
-        proj = cls(name=meta.get("name", "Projet"), datasets=datasets,
-                   plots=[PlotSpec.from_dict(p) for p in meta.get("plots", [])],
-                   panels=[Panel.from_dict(p)
-                           for p in meta.get("panels", [])],
-                   path=path, created=meta.get("created", ""))
+                datasets.append(Dataset(name, df, *(
+                    str(entry.get(key) or "")
+                    for key in ("source", "sheet", "notes"))))
+
+        def read(cls, key):
+            found, names = [], set()
+            for data in _dicts(meta, key):
+                said: list[str] = []
+                item = cls.from_dict(checked.settings(cls, data, said))
+                item.name = _label(item.name, "?", names)
+                if said:
+                    unfit.append(tr("« {name} » : réglage(s) illisible(s), "
+                                    "remis par défaut : {settings}").format(
+                                        name=item.name,
+                                        settings=", ".join(said)))
+                found.append(item)
+            return found
+        proj = cls(name=str(meta.get("name") or "Projet"), datasets=datasets,
+                   plots=read(PlotSpec, "plots"),
+                   panels=read(Panel, "panels"),
+                   path=path, created=str(meta.get("created") or ""))
         if meta.get("id"):
             proj.uid = str(meta["id"])
         proj.dirty = False
         proj.load_warnings = [
             tr("Table absente du fichier : {name}").format(name=name)
-            for name in missing]
+            for name in missing] + unfit
         return proj
+
+
+class NotAProject(ValueError):
+    """A file that is not one of Plotea's projects, said in plain words."""
+
+    def __init__(self, why):
+        super().__init__(tr("Ce fichier n'est pas un projet Plotea lisible "
+                            "({error}).").format(error=why))
+
+
+def _archive(handle) -> zipfile.ZipFile:
+    try:
+        return zipfile.ZipFile(handle)
+    except zipfile.BadZipFile as exc:
+        raise NotAProject(exc) from exc
+
+
+def _description(archive: zipfile.ZipFile) -> dict:
+    """project.json, or a refusal that says why."""
+    try:
+        meta = json.loads(archive.read("project.json").decode("utf-8"))
+    except (KeyError, ValueError, RecursionError) as exc:
+        raise NotAProject(f"project.json : {type(exc).__name__}") from exc
+    if not isinstance(meta, dict):
+        raise NotAProject("project.json")
+    return meta
+
+
+def _dicts(meta: dict, key: str) -> list[dict]:
+    listed = meta.get(key)
+    if listed is None:
+        return []
+    if not isinstance(listed, list) \
+            or not all(isinstance(entry, dict) for entry in listed):
+        raise NotAProject(f"project.json : {key}")
+    return listed
+
+
+def _label(name, default: str, taken: set) -> str:
+    """A name to call it by, that no other one of the file has: plots,
+    tables and figures refer to one another by name."""
+    name = name if isinstance(name, str) and name else default
+    name = base = name.encode("utf-8", "replace").decode("utf-8")
+    number = 2
+    while name in taken:
+        name = f"{base} ({number})"
+        number += 1
+    taken.add(name)
+    return name
 
 
 # --------------------------------------------------------------------------
@@ -526,7 +591,7 @@ def _described(base: str) -> dict:
     try:
         with open(base + ".json", encoding="utf-8") as fh:
             info.update(json.load(fh))
-    except (OSError, ValueError):
+    except (OSError, ValueError, TypeError):
         pass                       # the archive alone is enough to recover
     info["path"] = base + EXTENSION
     return info
@@ -560,28 +625,42 @@ def clear_recovery(path: str = ""):
     safefile.clear_stale(base + EXTENSION, older_than=0)
 
 
-def save_preset(name: str, style: dict):
-    path = os.path.join(config_dir(), "presets.json")
-    presets = load_presets()
-    presets[name] = style
+def _presets_path() -> str:
+    return os.path.join(config_dir(), "presets.json")
+
+
+def _write_presets(presets: dict):
+    path = _presets_path()
+    if os.path.exists(path) and _read_presets() is None:
+        # unreadable, but someone's work: set aside, not written over
+        os.replace(path, os.path.join(config_dir(),
+                                      "presets-illisible.json"))
     safefile.write_text(path, json.dumps(presets, indent=2,
                                          ensure_ascii=False))
 
 
-def load_presets() -> dict:
-    path = os.path.join(config_dir(), "presets.json")
-    if not os.path.exists(path):
-        return {}
+def _read_presets() -> dict | None:
+    """The file as it is, or None when it cannot be read."""
     try:
-        with open(path, "r", encoding="utf-8") as fh:
-            return json.load(fh)
-    except Exception:
-        return {}
+        with open(_presets_path(), encoding="utf-8") as fh:
+            found = json.load(fh)
+    except (OSError, ValueError, RecursionError):
+        return None
+    return found if isinstance(found, dict) else None
+
+
+def save_preset(name: str, style: dict):
+    _write_presets({**(_read_presets() or {}), name: style})
+
+
+def load_presets() -> dict:
+    """Each style with the settings that can be used, whoever wrote them."""
+    return {name: checked.settings(PlotSpec, style, [], nested=True)
+            for name, style in (_read_presets() or {}).items()
+            if isinstance(style, dict)}
 
 
 def delete_preset(name: str):
-    presets = load_presets()
+    presets = _read_presets() or {}
     presets.pop(name, None)
-    with open(os.path.join(config_dir(), "presets.json"), "w",
-              encoding="utf-8") as fh:
-        json.dump(presets, fh, indent=2, ensure_ascii=False)
+    _write_presets(presets)

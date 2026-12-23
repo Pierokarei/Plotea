@@ -43,7 +43,21 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from ..core import safefile
 from ..i18n import tr
+
+
+def may_unpack(parent, path: str) -> bool:
+    """Ask before opening a small file that would fill the memory."""
+    size = safefile.swollen(path)
+    return not size or QMessageBox.question(
+        parent, tr("Plotea"),
+        tr("« {name} » pèse {packed:.1f} Mo mais en contient {size:.0f} une "
+           "fois ouvert : un fichier piégé est fait ainsi, et peut saturer "
+           "la mémoire. L'ouvrir quand même ?").format(
+               name=os.path.basename(path), size=size / 1e6,
+               packed=os.path.getsize(path) / 1e6)
+        ) == QMessageBox.StandardButton.Yes
 
 
 def may_replace(parent, path: str) -> bool:

@@ -7,14 +7,24 @@ from __future__ import annotations
 
 import itertools
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import matplotlib as mpl
 import numpy as np
 import pandas as pd
 
 from ..i18n import tr
-from . import auc, diagnostics, fitting, mixed, multiple, ranks, roc, summary
+from . import (
+    auc,
+    diagnostics,
+    fitting,
+    guards,
+    mixed,
+    multiple,
+    ranks,
+    roc,
+    summary,
+)
 from . import stats as st
 from .enums import ERROR_TYPE, STATS_TEST
 from .memo import recall
@@ -768,7 +778,8 @@ def draw_violin(ax, df, spec, theme, info):
                       spec.violin_side, "both"))
     if spec.violin_bw:
         kwargs["bw_method"] = spec.violin_bw
-    parts = ax.violinplot(data, **kwargs)
+    parts = ax.violinplot([guards.spread(v, spec.violin_bw or None)
+                           for v in data], **kwargs)
     for i, body in enumerate(parts["bodies"]):
         body.set_facecolor(_lighten(colors[i], 0.45))
         body.set_edgecolor(colors[i])
@@ -851,7 +862,7 @@ def draw_histogram(ax, df, spec, theme, info):
             w = np.full(vals.size, 1.0 / vals.size)
         # numpy chooses no number of classes for weighted values: the
         # classes first, from the values alone
-        edges = np.histogram_bin_edges(vals, bins=bins)
+        edges = guards.edges(vals, bins)
         ax.hist(vals, bins=edges, density=density, weights=w, label=lab,
                 color=colors[i], alpha=spec.alpha if len(labels) == 1
                 else min(spec.alpha, 0.6),
@@ -2503,7 +2514,13 @@ def draw_into(ax, spec: PlotSpec, df: pd.DataFrame,
     the same figure. The caller owns the rc_context and the layout.
     """
     info = info if info is not None else RenderInfo()
-    theme = theme or get_theme(spec.theme)
+    _draw_into(ax, spec, df, info, theme or get_theme(spec.theme))
+    guards.plain_formulas(ax, info.warnings)
+    return info
+
+
+def _draw_into(ax, spec: PlotSpec, df: pd.DataFrame, info: RenderInfo,
+               theme: Theme) -> RenderInfo:
     if df is None or df.empty:
         message = tr("Aucune donnée")
         if df is None and spec.dataset:
@@ -2517,6 +2534,7 @@ def draw_into(ax, spec: PlotSpec, df: pd.DataFrame,
         ax.set_axis_off()
         return info
 
+    spec, df = guards.usable(spec, df, info.warnings)
     lost, unused = missing_columns(spec, df)
     if unused:
         info.warnings.append(tr("Colonne introuvable : {names}").format(
@@ -2934,13 +2952,17 @@ def _finish_axes(ax, spec: PlotSpec, theme: Theme, info: RenderInfo):
         ax.set_xlabel(spec.xlabel)
     if spec.ylabel:
         ax.set_ylabel(spec.ylabel)
-    if spec.log_x:
+    if spec.plot_type == "heatmap" and (spec.log_x or spec.log_y):
+        # left over from another type: rows and columns have no logarithm
+        spec = replace(spec, log_x=False, log_y=False)
+    impossible = guards.scale_problem(ax, spec)
+    if spec.log_x and "x" not in impossible:
         ax.set_xscale("log")
-    if spec.log_y:
-        try:
-            ax.set_yscale("log")
-        except Exception:
-            info.warnings.append(tr("Échelle log Y impossible (valeurs <= 0)."))
+    if spec.log_y and "y" not in impossible:
+        ax.set_yscale("log")
+    for name in impossible:
+        info.warnings.append(tr("Échelle log {axis} impossible : aucune "
+                                "valeur positive.").format(axis=name.upper()))
     if spec.xmin is not None or spec.xmax is not None:
         ax.set_xlim(left=spec.xmin, right=spec.xmax)
     if spec.ymin is not None or spec.ymax is not None:
