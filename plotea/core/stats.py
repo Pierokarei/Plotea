@@ -191,6 +191,9 @@ def omnibus(groups: dict[str, np.ndarray], test: str = "auto"
     if test in ("auto", "welch_anova"):
         f, _df1, _df2, p = welch_anova(data)
         return ("ANOVA de Welch", f, p)
+    if test == "brown_forsythe":
+        f, _df1, _df2, p = brown_forsythe(data)
+        return ("ANOVA de Brown-Forsythe", f, p)
     # each test brings its own global test: rank-based tests a
     # Kruskal-Wallis, the others an ANOVA - never chosen on a normality test
     parametric = test not in ("kruskal_dunn", "mannwhitney", "wilcoxon")
@@ -229,6 +232,33 @@ def welch_anova(groups: list) -> tuple[float, float, float, float]:
     b = 1 + 2 * (k - 2) / (k * k - 1) * spread
     f = a / b
     df2 = (k * k - 1) / (3 * spread)
+    return (float(f), float(k - 1), float(df2),
+            float(sps.f.sf(f, k - 1, df2)))
+
+
+def brown_forsythe(groups: list) -> tuple[float, float, float, float]:
+    """Brown and Forsythe's one-way ANOVA (1974): (F*, df1, df2, p).
+
+    The sum of squares between groups is that of the ordinary ANOVA; it is
+    divided by what it would be on average if the means were equal, each
+    group having its own variance. A group measured precisely does not count
+    more than another, unlike Welch's. With two groups, both are Welch's t
+    squared. Not to be mistaken for the test of variances of the same name.
+    """
+    data = [np.asarray(g, float) for g in groups]
+    k = len(data)
+    n = np.array([g.size for g in data], float)
+    if k < 2 or np.any(n < 2):
+        return (float("nan"),) * 4
+    means = np.array([g.mean() for g in data])
+    variances = np.array([g.var(ddof=1) for g in data])
+    expected = (1 - n / n.sum()) * variances
+    if expected.sum() <= 0:
+        return (float("nan"),) * 4
+    centre = (n * means).sum() / n.sum()
+    f = (n * (means - centre) ** 2).sum() / expected.sum()
+    share = expected / expected.sum()
+    df2 = 1 / (share ** 2 / (n - 1)).sum()
     return (float(f), float(k - 1), float(df2),
             float(sps.f.sf(f, k - 1, df2)))
 
@@ -450,7 +480,7 @@ def pairwise(groups: dict[str, np.ndarray], test: str = "auto",
                                   cohens_d(clean[control], clean[name])))
         return out
 
-    if test == "welch_anova":
+    if test in ("welch_anova", "brown_forsythe"):
         # all pairs: Games-Howell; against the control, Dunnett's T3, whose
         # family is the comparisons made
         against_control = mode == "vs_control" and control in clean
@@ -1221,9 +1251,84 @@ def grubbs(values, alpha: float = 0.05) -> list[dict]:
     return flagged
 
 
-def outliers(groups: dict, alpha: float = 0.05) -> list[dict]:
-    """Grubbs applied group by group, as a table for the Analyses panel."""
+def robust_mean(values) -> tuple[float, float]:
+    """Centre and robust standard deviation of a sample, outliers or not.
+
+    Motulsky and Brown's robust fit (BMC Bioinformatics 2006) of a constant:
+    the scatter is taken as Lorentzian, so that a far point pulls hardly at
+    all, on the scale of the RSDR - the 68.27th percentile of the distances
+    to the centre, times n / (n - 1) - measured anew at every step.
+    """
+    x = np.asarray(values, dtype=float)
+    centre = float(np.median(x))
+
+    def spread(at):
+        return (float(np.percentile(np.abs(x - at), 68.27))
+                * x.size / (x.size - 1))
+
+    for step in range(500):
+        scale = spread(centre)
+        if scale <= 0:
+            break
+        weight = 1 / (1 + ((x - centre) / scale) ** 2)
+        move = float((weight * x).sum() / weight.sum()) - centre
+        # the scale changes with the centre: half steps settle what full
+        # ones could keep going back and forth
+        centre += move if step < 100 else move / 2
+        if abs(move) <= 1e-12 * scale:
+            break
+    return centre, spread(centre)
+
+
+def far_residuals(residuals, scale: float, parameters: int = 1,
+                  q: float = 0.01) -> list[dict]:
+    """The residuals ROUT calls outliers, the furthest first: their p-values
+    against their scatter, held to Benjamini and Hochberg's thresholds from
+    the 70 % closest on. `q` is the share of false alarms accepted."""
+    size = np.abs(np.asarray(residuals, dtype=float))
+    n = size.size
+    if n <= parameters or not scale > 0:
+        return []
+    order = np.argsort(size, kind="stable")
+    t = size[order] / scale
+    p = 2 * sps.t.sf(t, n - parameters)
+    for i in range(max(int(0.70 * n), 1), n + 1):
+        if p[i - 1] < q * (n - (i - 1)) / n:
+            return [{"index": int(order[j]), "t": float(t[j]),
+                     "p": float(p[j]), "seuil": float(q * (n - j) / n)}
+                    for j in range(n - 1, i - 2, -1)]
+    return []
+
+
+def rout(values, q: float = 0.01) -> list[dict]:
+    """Points the ROUT method flags: any number of them, together.
+
+    Grubbs' test looks for one outlier, and two of them side by side can
+    hide each other. Where two thirds of the values are the same there is no
+    scatter to judge by, and nothing is flagged.
+    """
+    arr = np.asarray(values, dtype=float)
+    keep = np.flatnonzero(np.isfinite(arr))
+    if not HAVE_SCIPY or keep.size < 3:
+        return []
+    centre, scale = robust_mean(arr[keep])
+    if scale <= 1e-12 * float(np.abs(arr[keep]).max()):
+        return []
+    return [{**hit, "index": int(keep[hit["index"]]),
+             "value": float(arr[keep[hit["index"]]])}
+            for hit in far_residuals(arr[keep] - centre, scale, 1, q)]
+
+
+def outliers(groups: dict, alpha: float = 0.05, method: str = "grubbs",
+             q: float = 0.01) -> list[dict]:
+    """The outliers of each group, as a table for the Analyses panel."""
     rows = []
+    if method == "rout":
+        return [{"Groupe": name, "Valeur": hit["value"],
+                 "Rang dans le groupe": hit["index"] + 1, "t": hit["t"],
+                 "Seuil de p": hit["seuil"], "p": hit["p"]}
+                for name, values in groups.items()
+                for hit in rout(values, q)]
     for name, values in groups.items():
         for hit in grubbs(values, alpha):
             rows.append({"Groupe": name, "Valeur": hit["value"],
@@ -1271,7 +1376,8 @@ TEST_LABELS = {
     "wilcoxon": "Wilcoxon apparié", "tukey": "Tukey HSD",
     "dunnett": "Dunnett", "rm_anova": "ANOVA à mesures répétées",
     "mixed": "Modèle mixte", "nested": "Modèle imbriqué",
-    "welch_anova": "ANOVA de Welch", "games_howell": "Games-Howell",
+    "welch_anova": "ANOVA de Welch",
+    "brown_forsythe": "ANOVA de Brown-Forsythe", "games_howell": "Games-Howell",
     "dunnett_t3": "Dunnett T3",
 }
 

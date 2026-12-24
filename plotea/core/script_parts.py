@@ -132,6 +132,18 @@ def welch_anova(samples):
     return f, k - 1, df, stats.f.sf(f, k - 1, df)
 
 
+def brown_forsythe(samples):
+    """Brown and Forsythe's one-way ANOVA (1974): F*, its degrees of
+    freedom, p."""
+    n = np.array([v.size for v in samples])
+    mean = np.array([v.mean() for v in samples])
+    expected = (1 - n / n.sum()) * [v.var(ddof=1) for v in samples]
+    centre = np.average(mean, weights=n)
+    f = (n * (mean - centre) ** 2).sum() / expected.sum()
+    df = expected.sum() ** 2 / (expected ** 2 / (n - 1)).sum()
+    return f, len(n) - 1, df, stats.f.sf(f, len(n) - 1, df)
+
+
 def games_howell(x, y, count):
     """Welch's t, referred to the studentized range of `count` groups."""
     found = stats.ttest_ind(x, y, equal_var=False)

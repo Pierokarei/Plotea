@@ -1850,7 +1850,7 @@ def _name_points(ax, x, y, names, size: float):
 
 def draw_volcano(ax, df: pd.DataFrame, spec: PlotSpec, theme: Theme,
                  info: RenderInfo):
-    """One t test per row: how far apart the two conditions are on X, how
+    """One test per row: how far apart the two conditions are on X, how
     sure one can be of it on Y.
 
     Y shows the p-value of each test on its own; the colours, and the
@@ -1862,7 +1862,7 @@ def draw_volcano(ax, df: pd.DataFrame, spec: PlotSpec, theme: Theme,
         info.warnings.append(problem)
         return _no_data(ax, problem)
     first, second = rows.conditions
-    found = multiple.t_tests(rows, spec.volcano_test, spec.volcano_correction)
+    found = multiple.tests(rows, spec.volcano_test, spec.volcano_correction)
     as_ratio = spec.volcano_effect == "log2"
     effect = found["log2" if as_ratio else "difference"]
     p, adjusted = found["p"], found["p_adj"]
@@ -1872,7 +1872,8 @@ def draw_volcano(ax, df: pd.DataFrame, spec: PlotSpec, theme: Theme,
     kept = shown & (adjusted < 0.05) & (np.abs(effect) >= least)
     verdict = np.where(kept, np.sign(effect), 0).astype(int)
     info.multiple = multiple.table(rows, found, verdict,
-                                   spec.volcano_effect == "log2")
+                                   spec.volcano_effect == "log2",
+                                   spec.volcano_test)
     info.volcano = {
         "conditions": (first, second), "rows": len(rows.names),
         "tested": int(tested.sum()), "up": int((verdict > 0).sum()),
@@ -1880,10 +1881,22 @@ def draw_volcano(ax, df: pd.DataFrame, spec: PlotSpec, theme: Theme,
         "effect": spec.volcano_effect,
         "sizes": sorted({int(v) for v in found["n"][tested].ravel()})}
     if not tested.all():
-        info.warnings.append(tr(
+        info.warnings.append((tr(
+            "{count} ligne(s) sans test : il faut deux sujets mesurés dans "
+            "les deux conditions, et des différences qui varient.")
+            if spec.volcano_test == "paired_t" else tr(
             "{count} ligne(s) sans test : il faut deux valeurs par "
-            "condition, et qu'elles varient.").format(
+            "condition, et qu'elles varient.")).format(
                 count=int((~tested).sum())))
+    if spec.volcano_test == "mannwhitney" and tested.any():
+        least_p = multiple.least_p(found["n"][tested])
+        if least_p >= 0.05:
+            info.warnings.append(tr(
+                "Avec si peu de valeurs, Mann-Whitney ne peut pas donner de "
+                "p inférieur à {p:.2g} : aucune ligne ne peut être retenue. "
+                "Prévoyez quatre valeurs ou plus par condition, et davantage "
+                "avec la correction ; le test t reste possible.").format(
+                    p=least_p))
     if (tested & ~shown).any():
         info.warnings.append(tr(
             "{count} ligne(s) non tracée(s) : un rapport demande des "
@@ -2605,6 +2618,9 @@ def missing_columns(spec: PlotSpec, df: pd.DataFrame) -> tuple[list, list]:
         extra += [c for c in (spec.summary_err, spec.summary_n) if c]
     if spec.plot_type == "survival" and spec.event_col:
         extra.append(spec.event_col)
+    if spec.plot_type == "volcano" and spec.volcano_test == "paired_t" \
+            and spec.subgroup and spec.volcano_subject:
+        drawn.append(spec.volcano_subject)
     if spec.is_nested:
         drawn.append(spec.stats_pair_by)
     elif spec.stats_pair_by and (spec.stats_enabled
@@ -2715,7 +2731,8 @@ def _draw_into(ax, spec: PlotSpec, df: pd.DataFrame, info: RenderInfo,
                 row["Groupe"]]) for row in info.descriptives]
         # Flagging outliers is descriptive, not inferential: it does not wait
         # for the comparisons to be switched on, and it never drops a point.
-        info.outliers = recall(st.outliers, groups)
+        info.outliers = recall(st.outliers, groups, 0.05,
+                               spec.outlier_method, spec.outlier_q / 100)
         if spec.stats_enabled and positions:
             _run_statistics(ax, groups, positions, tops, spec, theme, df, info)
 

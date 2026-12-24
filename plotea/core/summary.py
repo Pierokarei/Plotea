@@ -22,7 +22,8 @@ import pandas as pd
 from .stats import t975
 
 #: The tests of `enums.STATS_TEST` that means, SDs and sizes are enough for.
-TESTS = ("auto", "student", "welch", "welch_anova", "anova_tukey", "dunnett")
+TESTS = ("auto", "student", "welch", "welch_anova", "brown_forsythe",
+         "anova_tukey", "dunnett")
 
 #: Above this size a stand-in would weigh more than the comparison is worth.
 MAX_N = 200_000

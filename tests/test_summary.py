@@ -68,6 +68,7 @@ def drawn_errors(fig) -> list:
 @pytest.mark.parametrize("test, mode", [
     ("auto", "all_pairs"), ("auto", "vs_control"), ("student", "all_pairs"),
     ("welch", "all_pairs"), ("welch_anova", "all_pairs"),
+    ("brown_forsythe", "all_pairs"),
     ("anova_tukey", "all_pairs"), ("dunnett", "vs_control")])
 def test_the_results_are_those_of_the_values(test, mode, error, kind):
     choice = dict(stats_test=test, stats_mode=mode, stats_control="Témoin",

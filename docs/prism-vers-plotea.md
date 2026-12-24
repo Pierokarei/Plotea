@@ -67,6 +67,7 @@ affiché.
 | Test t apparié, Wilcoxon | « t apparié », « Wilcoxon apparié », avec la colonne **« Appariement »** (format long) ou en format large |
 | ANOVA à un facteur + Tukey | « ANOVA + Tukey » |
 | ANOVA de Welch + Games-Howell ou Dunnett T3 | « ANOVA de Welch », puis **« Paires après Welch »** |
+| ANOVA de Brown-Forsythe | « ANOVA de Brown-Forsythe » ; Prism affiche les deux à la fois, Plotea celle que vous choisissez |
 | Test t ou ANOVA à partir de moyenne, SD (ou SEM) et N | barres, **« Moyennes déjà calculées »** ; mêmes tests, mêmes p qu'avec les mesures |
 | Kruskal-Wallis + Dunn | « Kruskal-Wallis + Dunn » |
 | Comparaison à un témoin (Dunnett) | « Dunnett (vs contrôle) », puis **« Contrôle »** |
@@ -77,8 +78,8 @@ affiché.
 | Friedman + Dunn | « Friedman + Dunn », avec la colonne **« Appariement »** ou en format large ; p exact pour les petits effectifs |
 | ANOVA à deux facteurs | barres avec **« Grouper par »** et **« Sous-groupe »** ; onglet **« ANOVA 2 facteurs »** |
 | Correction des comparaisons multiples | **« Correction »** : Bonferroni, Šidák, Holm, Holm-Šidák, Benjamini-Hochberg (FDR) |
-| Tests t multiples (un par ligne), graphique en volcan | type « Tests t multiples (volcan) » ; onglet **« Tests multiples »** |
-| Valeurs aberrantes (Grubbs) | onglet **« Aberrantes »** |
+| Tests multiples (un par ligne : t, t apparié, Mann-Whitney), graphique en volcan | type « Tests multiples (volcan) » ; onglet **« Tests multiples »** |
+| Valeurs aberrantes (Grubbs, ROUT) | section **« Statistiques »**, **« Aberrantes »** ; résultats dans l'onglet **« Aberrantes »** |
 | Tableau de contingence (Fisher, khi²) | type « Contingence (effectifs) » ; odds ratio, risque relatif et V de Cramér dans l'onglet **« Effets »** |
 | Survie (Kaplan-Meier, log-rank) | type « Survie (Kaplan-Meier) » ; médiane de survie dans **« Descriptives »** |
 | Régression non linéaire | section **« Ajustement de courbe »**, **« Modèle »** ; paramètres, R² et erreurs dans l'onglet **« Ajustements »** |
@@ -135,13 +136,11 @@ Pour ne pas le découvrir au milieu d'une analyse :
 - les tableaux Colonnes ou Groupés saisis avec des **limites haute et
   basse** sont importés, mais pas encore tracés (moyenne / SD, SEM ou CV,
   avec ou sans N, le sont) ;
-- pas de test de **Brown-Forsythe** ;
 - **modèle mixte** : un ou deux facteurs, pas trois ; **modèle imbriqué** :
   un seul (à deux facteurs, les moyennes par sujet sont comparées) ;
-- pas de méthode **ROUT** pour les valeurs aberrantes (Grubbs seulement) ;
+- **ROUT** : sur les groupes, pas encore sur les points d'une courbe
+  ajustée ;
 - pas de **régression de Cox** ;
-- **tests multiples** : tests t non appariés seulement, ni appariés ni de
-  Mann-Whitney ;
 - **pondération** en 1/Y et 1/Y² seulement, ni 1/X ni 1/X² ;
 - **puissance** : ni la survie, ni les corrélations, ni les groupes de tailles
   inégales.

@@ -107,7 +107,7 @@ PLOT_TYPE = Enum("plot_type", [
     ("bland_altman", "Bland-Altman (concordance)"),
     ("heatmap", "Carte de chaleur"),
     ("roc", "Courbe ROC (diagnostic)"),
-    ("volcano", "Tests t multiples (volcan)"),
+    ("volcano", "Tests multiples (volcan)"),
 ])
 
 #: What the cells of a heat map show.
@@ -202,6 +202,7 @@ STATS_TEST = Enum("stats_test", [
     ("mannwhitney", "Mann-Whitney"),
     ("wilcoxon", "Wilcoxon apparié"),
     ("welch_anova", "ANOVA de Welch"),
+    ("brown_forsythe", "ANOVA de Brown-Forsythe"),
     ("anova_tukey", "ANOVA + Tukey"),
     ("kruskal_dunn", "Kruskal-Wallis + Dunn"),
     ("dunnett", "Dunnett (vs contrôle)"),
@@ -210,6 +211,12 @@ STATS_TEST = Enum("stats_test", [
     ("friedman", "Friedman + Dunn"),
     ("nested", "Modèle imbriqué (plusieurs mesures par sujet)"),
 ], legacy={"Auto": "auto"})
+
+#: What flags the outliers of a group.
+OUTLIER_METHOD = Enum("outlier_method", [
+    ("grubbs", "Grubbs (α = 5 %)"),
+    ("rout", "ROUT"),
+])
 
 #: How the groups relate - declared, since the data cannot say it.
 DESIGN = Enum("design", [
@@ -316,6 +323,8 @@ CORRELATION = Enum("correlation", [
 VOLCANO_TEST = Enum("volcano_test", [
     ("welch", "t de Welch"),
     ("student", "t de Student"),
+    ("paired_t", "t apparié"),
+    ("mannwhitney", "Mann-Whitney"),
 ])
 
 #: What separates the two conditions, on the X axis of a volcano plot.
@@ -392,6 +401,7 @@ SPEC_FIELDS = {
     "volcano_effect": VOLCANO_EFFECT,
     "volcano_correction": CORRECTION,
     "stats_test": STATS_TEST,
+    "outlier_method": OUTLIER_METHOD,
     "design": DESIGN,
     "repeated_factor": REPEATED,
     "posthoc": POSTHOC,

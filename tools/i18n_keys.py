@@ -133,6 +133,7 @@ def runtime_keys() -> set[str]:
     groups = {"A": rng.normal(0, 1, 12), "B": rng.normal(1, 1, 12)}
     groups["A"][0] = 40.0                        # one outlier for the table
     for rows in (stats.describe(groups), stats.outliers(groups),
+                 stats.outliers(groups, method="rout"),
                  stats.describe_survival({"A": ([1, 2, 3], [1, 0, 1])})):
         for row in rows:
             keys.update(row)

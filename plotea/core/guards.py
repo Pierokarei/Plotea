@@ -22,7 +22,8 @@ from .plotspec import PlotSpec
 def _measured(spec: PlotSpec) -> list[str]:
     """The columns read as numbers; one that also names things is not."""
     names = {spec.group, spec.subgroup, spec.stats_pair_by,
-             spec.interp_label, spec.auc_subject}
+             spec.interp_label, spec.auc_subject,
+             spec.volcano_subject}
     read = [spec.x, *spec.y, *spec.error_cols, spec.summary_err,
             spec.summary_n, spec.interp_factor]
     return [c for c in dict.fromkeys(read) if c and c not in names]

@@ -31,6 +31,7 @@ RANGES = {
     "box_width": (0.01, 5), "violin_bw": (0, 100), "bar_width": (0.01, 5),
     "point_size": (0, 200), "point_alpha": (0, 1), "jitter_width": (0, 5),
     "volcano_min": (0, HUGE), "volcano_labels": (0, 100_000),
+    "outlier_q": (0.01, 50),
     "stats_bracket_gap": (0, 5), "dpi_preview": (20, 1200),
     "rows": (0, 50), "cols": (1, 50), "letter_size": (1, 100),
     "wspace": (0, 10), "hspace": (0, 10), "size": (1, 500),

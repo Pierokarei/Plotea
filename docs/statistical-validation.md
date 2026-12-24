@@ -62,6 +62,9 @@ several factors or several times: no test is run.
 |---|---|---|
 | Welch ANOVA of two groups = Welch's t squared | identity | `test_recommended.py::test_welch_anova_of_two_groups_is_welchs_t_squared` |
 | Welch ANOVA = Welch's (1951) formula | independent computation | `test_recommended.py::test_welch_anova_follows_welchs_formula` |
+| Brown-Forsythe ANOVA: 13.734 degrees of freedom on Tubb's pottery, like R's `bf.test` | published data | `test_recommended.py::test_brown_forsythe_on_published_data` |
+| Brown-Forsythe ANOVA of two groups = Welch's t squared; with equal sizes, the F of the ordinary ANOVA | identity | `test_recommended.py::test_brown_forsythe_meets_the_tests_it_extends` |
+| Brown-Forsythe ANOVA: about 5 % false alarms under unequal variances | simulation | `test_recommended.py::test_brown_forsythe_holds_five_percent_with_unequal_variances` |
 | Games-Howell and Dunnett T3 of one comparison = Welch's t | identity | `test_recommended.py::test_games_howell_of_two_groups_is_welchs_t`, `test_recommended.py::test_dunnett_t3_of_one_comparison_is_welchs_t` |
 | Studentized maximum modulus distribution (Dunnett T3) | simulation | `test_recommended.py::test_the_studentized_maximum_modulus_matches_its_definition` |
 | 5 % false positives under unequal variances, where the classical ANOVA drifts | simulation | `test_recommended.py::test_welchs_anova_holds_its_error_rate_where_the_classical_one_drifts` |
@@ -186,12 +189,23 @@ and Smith).
 
 ## Outliers
 
-Iterative Grubbs test (α = 0.05); flagged values are never removed.
+Iterative Grubbs test (α = 0.05), or the ROUT method of Motulsky and Brown
+(*BMC Bioinformatics* 2006) applied to a robust mean; flagged values are never
+removed.
 
 | What is checked | How | Test |
 |---|---|---|
 | G = 2.4687 on the NIST/SEMATECH handbook example | published data | `test_advanced_stats.py::test_grubbs_on_the_published_example` |
+| ROUT: the t, p and thresholds of its authors' example (table 1), at Q = 5 % and 1 % | published data | `test_advanced_stats.py::test_rout_on_the_worked_example_of_its_authors` |
+| ROUT: as many detections as in five of the simulations GraphPad published for Prism | simulation | `test_advanced_stats.py::test_rout_finds_as_often_as_prism_says` |
+| ROUT: two outliers side by side are seen, when Grubbs sees neither | behaviour | `test_advanced_stats.py::test_rout_sees_two_outliers_that_hide_each_other` |
 | Clean data are not flagged | behaviour | `test_advanced_stats.py::test_grubbs_leaves_clean_data_alone` |
+
+GraphPad's table also has a design of 10 values, 2 of them outliers, said to
+be 50 to 75 above the mean: there Plotea finds both only one time in four
+(Q = 5 %), against the 92.8 % announced. It finds both 92 % of the time when
+they are 100 to 125 above, the range of other designs in that table:
+probably an error on the page, which we could not verify.
 
 ## Survival
 
@@ -270,15 +284,18 @@ counted over all permutations.
 | Beyond, SciPy's p and r, and Pearson's interval | independent computation | `test_ranks.py::test_more_points_follow_scipy` |
 | Spearman's interval covers about 95 times in 100 | simulation | `test_ranks.py::test_spearmans_interval_covers_and_is_not_given_below_eleven` |
 
-## Multiple t tests
+## Multiple tests
 
-One t test per row (Welch or Student), the p-values corrected for the number
+One test per row (Welch's, Student's or paired t, Mann-Whitney), the p-values corrected for the number
 of rows actually tested; the plot shows the uncorrected p, the colours
 follow the corrected one.
 
 | What is checked | How | Test |
 |---|---|---|
 | Each row = `scipy.stats.ttest_ind` on that row alone | independent computation | `test_multiple.py::test_each_row_gets_the_test_it_would_have_alone` |
+| Paired t: each row = `scipy.stats.ttest_rel` on its complete pairs | independent computation | `test_multiple.py::test_paired_rows_get_the_paired_t_test` |
+| Mann-Whitney: each row = `scipy.stats.mannwhitneyu`, ties included | independent computation | `test_multiple.py::test_rows_are_ranked_as_scipy_does_alone` |
+| Too few values for Mann-Whitney to show anything: said | behaviour | `test_multiple.py::test_too_few_values_for_ranks_is_said` |
 | A row without a test is said, and does not count in the correction | behaviour | `test_multiple.py::test_a_row_without_a_test_is_said_and_not_counted` |
 | At most 5 % false discoveries among the rows retained | simulation | `test_multiple.py::test_false_discoveries_stay_where_they_were_put` |
 

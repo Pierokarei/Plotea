@@ -355,7 +355,7 @@ def _pairs(w: _Writer, crossed: bool):
 
 def _expect_pairs(w: _Writer, ratio: float = 1e-6):
     floor = 1e-10 if w.info.test_used in ("anova_tukey", "welch_anova",
-                                          "dunnett") else 1e-12
+                                          "brown_forsythe", "dunnett") else 1e-12
     for c in w.info.comparisons:
         w.expect("stat", c.a, c.b, value=c.stat, ratio=max(ratio, 1e-6),
                  within=max(1e-9, ratio * abs(c.stat)))
@@ -433,7 +433,7 @@ def _statistics(w: _Writer, crossed: bool = False) -> bool:
               "                      random_state=np.random.default_rng("
               "12345))",
               "stat, p = found.statistic, found.pvalue", "p_adj = p")
-    elif test == "welch_anova":
+    elif test in ("welch_anova", "brown_forsythe"):
         t3 = spec.posthoc == "dunnett_t3" or "control =" in "\n".join(w.lines)
         name = "Dunnett T3" if t3 else "Games-Howell"
         w.say(tr("{name} : des t de Welch, dont le p tient compte de toutes "
@@ -493,6 +493,11 @@ def _global_test(w: _Writer, test: str):
         if test == "welch_anova":
             w.say(tr("ANOVA de Welch, sans supposer des variances égales."))
             w.add("f, df1, df2, p = welch_anova(samples)",
+                  'results["stat", "global"], results["p", "global"] = f, p')
+        elif test == "brown_forsythe":
+            w.say(tr("ANOVA de Brown-Forsythe, sans supposer des variances "
+                     "égales."))
+            w.add("f, df1, df2, p = brown_forsythe(samples)",
                   'results["stat", "global"], results["p", "global"] = f, p')
         else:
             ranks = test in ("kruskal_dunn", "mannwhitney")
@@ -2111,17 +2116,23 @@ def _volcano(w: _Writer):
 
     spec, theme, sizes, info = w.spec, w.theme, w.sizes, w.info
     first, second = info.volcano["conditions"]
+    paired = spec.volcano_test == "paired_t"
     if spec.subgroup:
-        w.labels |= {spec.group, spec.subgroup}
-        w.add(f"rows = data[[{spec.group!r}, {spec.subgroup!r}, "
-              f"{spec.y[0]!r}]].copy()",
-              'rows.columns = ["row", "condition", "value"]',
+        used = [spec.group, spec.subgroup, spec.y[0],
+                *([spec.volcano_subject] if paired else [])]
+        w.labels |= {c for c in used if c != spec.y[0]}
+        names = ["row", "condition", "value", *(["subject"] * paired)]
+        w.add(_wrapped("rows", used).replace("rows = [", "rows = data[[", 1)
+              + "].copy()", f"rows.columns = {names!r}",
               'rows["name"] = rows["row"]')
     else:
         columns = [c for c in spec.y if c in w.df.columns]
         w.say(tr("La condition de chaque colonne de réplicats."))
         w.add(_wrapped("CONDITION", {c: multiple.condition_of(c)
                                      for c in columns}))
+        if paired:
+            w.add(_wrapped("REPLICATE", {c: multiple.replicate_of(c)
+                                         for c in columns}))
         if spec.group in w.df.columns:
             w.labels.add(spec.group)
             name = (f"data[{spec.group!r}].fillna("
@@ -2132,11 +2143,21 @@ def _volcano(w: _Writer):
               "rows = pd.concat([pd.DataFrame({",
               '    "row": data.index, "name": names, '
               '"condition": CONDITION[column],',
+              *(['    "subject": REPLICATE[column],'] if paired else []),
               '    "value": data[column]}) for column in CONDITION])')
     w.add('rows["value"] = numbers(rows["value"])',
           "rows = rows[np.isfinite(rows[\"value\"])].dropna()",
           'names = rows.groupby("row", sort=False)["name"].first()',
           f"first, second = {first!r}, {second!r}")
+    if paired:
+        w.say(tr("Les sujets mesurés dans les deux conditions, et la "
+                 "différence de chacun."))
+        w.add('pairs = rows.groupby(["row", "subject", "condition"], '
+              'sort=False)["value"].mean()',
+              "pairs = pairs.unstack().reindex(columns=[first, second])"
+              ".dropna()",
+              'gap = (pairs[second] - pairs[first]).groupby("row")',
+              'rows = pairs.stack().rename("value").reset_index()')
     w.say(tr("Moyenne, SD et effectif de chaque ligne dans chaque "
              "condition."))
     w.add('cells = rows.groupby(["row", "condition"], sort=False)["value"]',
@@ -2144,20 +2165,39 @@ def _volcano(w: _Writer):
           "columns=[first, second])",
           "               for part in (cells.mean(), cells.std(), "
           "cells.count()))")
-    w.part(tr("Un test t par ligne"))
+    w.part(tr("Un test par ligne"))
     equal = "" if spec.volcano_test == "student" else ", equal_var=False"
     effect = ("np.log2((mean[second] / mean[first]).where("
               "(mean > 0).all(axis=1)))" if spec.volcano_effect == "log2"
               else "mean[second] - mean[first]")
-    w.add(f"effect = {effect}",
-          # arrays: some versions of SciPy refuse the columns of a table
-          "found = stats.ttest_ind_from_stats(",
-          "    *(part[name].to_numpy() for name in (second, first)",
-          f"      for part in (mean, sd, n)){equal})",
-          "p = pd.Series(found.pvalue, index=mean.index)",
-          "varies = (sd > 1e-14 * mean.abs()).any(axis=1) "
-          "& (n >= 2).all(axis=1)",
-          "p = p.where(varies)", "tested = p.notna()", "p_adj = p.copy()")
+    w.add(f"effect = {effect}")
+    if paired:
+        w.add("error = (gap.std() / np.sqrt(gap.count())).reindex(mean.index)",
+              "t = gap.mean().reindex(mean.index) / error",
+              "p = pd.Series(2 * stats.t.sf(t.abs(), n[first] - 1), "
+              "index=mean.index)",
+              "varies = (error > 1e-14 * mean.abs().max(axis=1)) "
+              "& (n >= 2).all(axis=1)")
+    elif spec.volcano_test == "mannwhitney":
+        w.add('sides = {side: part.groupby("row")["value"] for side, part',
+              '         in rows.groupby("condition")}',
+              'distinct = rows.groupby("row")["value"].nunique()',
+              "varies = (n >= 2).all(axis=1) "
+              "& (distinct.reindex(mean.index) > 1)",
+              "p = pd.Series({row: stats.mannwhitneyu(",
+              "    sides[second].get_group(row), sides[first].get_group(row)"
+              ").pvalue",
+              "    for row in mean.index[varies]}, "
+              "dtype=float).reindex(mean.index)")
+    else:
+        # arrays: some versions of SciPy refuse the columns of a table
+        w.add("found = stats.ttest_ind_from_stats(",
+              "    *(part[name].to_numpy() for name in (second, first)",
+              f"      for part in (mean, sd, n)){equal})",
+              "p = pd.Series(found.pvalue, index=mean.index)",
+              "varies = (sd > 1e-14 * mean.abs()).any(axis=1) "
+              "& (n >= 2).all(axis=1)")
+    w.add("p = p.where(varies)", "tested = p.notna()", "p_adj = p.copy()")
     if spec.volcano_correction != "none":
         w.say(tr("Correction pour le nombre de comparaisons : {name}."
                  ).format(name=tr(CORRECTION.label(spec.volcano_correction))))
@@ -2248,7 +2288,8 @@ def _used_columns(spec: PlotSpec, df: pd.DataFrame) -> list[str]:
     """The columns the figure rests on: the others stay at home."""
     named = [spec.x, spec.group, spec.subgroup, spec.stats_pair_by,
              spec.event_col, spec.interp_label, spec.interp_factor,
-             spec.auc_subject, spec.summary_err, spec.summary_n, *spec.y,
+             spec.auc_subject, spec.volcano_subject, spec.summary_err,
+             spec.summary_n, *spec.y,
              *spec.error_cols]
     return [c for c in df.columns if c in set(named)]
 

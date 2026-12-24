@@ -63,6 +63,9 @@ plusieurs facteurs ou plusieurs temps : aucun test n'est lancé.
 |---|---|---|
 | ANOVA de Welch à deux groupes = carré du t de Welch | identité | `test_recommended.py::test_welch_anova_of_two_groups_is_welchs_t_squared` |
 | ANOVA de Welch = formule de Welch (1951) | calcul indépendant | `test_recommended.py::test_welch_anova_follows_welchs_formula` |
+| ANOVA de Brown-Forsythe : 13,734 degrés de liberté sur les poteries de Tubb, comme `bf.test` de R | données publiées | `test_recommended.py::test_brown_forsythe_on_published_data` |
+| ANOVA de Brown-Forsythe à deux groupes = carré du t de Welch ; à effectifs égaux, F de l'ANOVA classique | identité | `test_recommended.py::test_brown_forsythe_meets_the_tests_it_extends` |
+| ANOVA de Brown-Forsythe : environ 5 % de fausses alertes sous variances inégales | simulation | `test_recommended.py::test_brown_forsythe_holds_five_percent_with_unequal_variances` |
 | Games-Howell et Dunnett T3 à une comparaison = t de Welch | identité | `test_recommended.py::test_games_howell_of_two_groups_is_welchs_t`, `test_recommended.py::test_dunnett_t3_of_one_comparison_is_welchs_t` |
 | Loi du module maximum studentisé (Dunnett T3) | simulation | `test_recommended.py::test_the_studentized_maximum_modulus_matches_its_definition` |
 | 5 % de faux positifs sous variances inégales, là où l'ANOVA classique dérive | simulation | `test_recommended.py::test_welchs_anova_holds_its_error_rate_where_the_classical_one_drifts` |
@@ -186,13 +189,24 @@ formule approchée prend le relais (Casagrande, Pike et Smith).
 
 ## Valeurs aberrantes
 
-Test de Grubbs itératif (α = 0,05) ; les valeurs signalées ne sont jamais
-retirées.
+Test de Grubbs itératif (α = 0,05), ou méthode ROUT de Motulsky et Brown
+(*BMC Bioinformatics* 2006) appliquée à une moyenne robuste ; les valeurs
+signalées ne sont jamais retirées.
 
 | Ce qui est vérifié | Comment | Test |
 |---|---|---|
 | G = 2,4687 sur l'exemple du manuel NIST/SEMATECH | données publiées | `test_advanced_stats.py::test_grubbs_on_the_published_example` |
+| ROUT : les valeurs t, p et seuils de l'exemple de ses auteurs (tableau 1), à Q = 5 % et 1 % | données publiées | `test_advanced_stats.py::test_rout_on_the_worked_example_of_its_authors` |
+| ROUT : autant de détections que dans cinq des simulations publiées par GraphPad pour Prism | simulation | `test_advanced_stats.py::test_rout_finds_as_often_as_prism_says` |
+| ROUT : deux valeurs aberrantes voisines sont vues, quand Grubbs n'en voit aucune | comportement | `test_advanced_stats.py::test_rout_sees_two_outliers_that_hide_each_other` |
 | Des données propres ne sont pas signalées | comportement | `test_advanced_stats.py::test_grubbs_leaves_clean_data_alone` |
+
+Le tableau de GraphPad contient aussi un plan de 10 valeurs dont 2
+aberrantes, annoncées 50 à 75 au-dessus de la moyenne : Plotea n'y trouve les
+deux qu'une fois sur quatre (Q = 5 %), contre 92,8 % annoncés. Il en trouve
+92 % quand elles sont 100 à 125 au-dessus, la plage des autres plans de ce
+tableau : sans doute une erreur de la page, ce que nous n'avons pas pu
+vérifier.
 
 ## Survie
 
@@ -271,15 +285,18 @@ points, le p de Spearman est dénombré sur toutes les permutations.
 | Au-delà, p et r de SciPy, intervalle de Pearson compris | calcul indépendant | `test_ranks.py::test_more_points_follow_scipy` |
 | L'intervalle de Spearman couvre environ 95 fois sur 100 | simulation | `test_ranks.py::test_spearmans_interval_covers_and_is_not_given_below_eleven` |
 
-## Tests t multiples
+## Tests multiples
 
-Un test t par ligne (Welch ou Student), les p corrigés pour le nombre de
+Un test par ligne (t de Welch, de Student ou apparié, Mann-Whitney), les p corrigés pour le nombre de
 lignes réellement testées ; le graphique montre le p non corrigé, les
 couleurs suivent le p corrigé.
 
 | Ce qui est vérifié | Comment | Test |
 |---|---|---|
 | Chaque ligne = `scipy.stats.ttest_ind` sur cette ligne seule | calcul indépendant | `test_multiple.py::test_each_row_gets_the_test_it_would_have_alone` |
+| t apparié : chaque ligne = `scipy.stats.ttest_rel` sur ses paires complètes | calcul indépendant | `test_multiple.py::test_paired_rows_get_the_paired_t_test` |
+| Mann-Whitney : chaque ligne = `scipy.stats.mannwhitneyu`, ex æquo compris | calcul indépendant | `test_multiple.py::test_rows_are_ranked_as_scipy_does_alone` |
+| Trop peu de valeurs pour que Mann-Whitney montre quoi que ce soit : c'est dit | comportement | `test_multiple.py::test_too_few_values_for_ranks_is_said` |
 | Une ligne sans test est dite, et ne compte pas dans la correction | comportement | `test_multiple.py::test_a_row_without_a_test_is_said_and_not_counted` |
 | Au plus 5 % de fausses découvertes parmi les lignes retenues | simulation | `test_multiple.py::test_false_discoveries_stay_where_they_were_put` |
 

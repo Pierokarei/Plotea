@@ -131,6 +131,8 @@ PHRASES = {
         "grubbs": ("Grubbs' test (alpha = 0.05) flagged {count} value(s) "
                    "as possible outliers; all values were kept in the "
                    "analyses."),
+        "rout": ("The ROUT method (Q = {q}%) flagged {count} value(s) as "
+                 "possible outliers; all values were kept in the analyses."),
         "km": "Survival was estimated with the Kaplan-Meier method",
         "km_ci": (", with 95% confidence bands from Greenwood's variance on "
                   "the log(-log) scale"),
@@ -366,6 +368,9 @@ PHRASES = {
         "grubbs": ("Le test de Grubbs (alpha = 0,05) a signalé {count} "
                    "valeur(s) potentiellement aberrante(s) ; toutes les "
                    "valeurs ont été conservées dans les analyses."),
+        "rout": ("La méthode ROUT (Q = {q} %) a signalé {count} valeur(s) "
+                 "potentiellement aberrante(s) ; toutes les valeurs ont été "
+                 "conservées dans les analyses."),
         "km": "La survie a été estimée par la méthode de Kaplan-Meier",
         "km_ci": (", avec des bandes de confiance à 95 % issues de la "
                   "variance de Greenwood sur l'échelle log(-log)"),
@@ -511,6 +516,7 @@ TESTS = {
         "Dunnett T3": "Dunnett's T3 test",
         "ANOVA à un facteur": "One-way ANOVA",
         "ANOVA de Welch": "A one-way Welch ANOVA",
+        "ANOVA de Brown-Forsythe": "A one-way Brown-Forsythe ANOVA",
         "Kruskal-Wallis": "The Kruskal-Wallis test",
         "Friedman": "The Friedman test",
         "Modèle mixte": "contrasts estimated from the model",
@@ -529,6 +535,8 @@ TESTS = {
         "Dunnett T3": "le test T3 de Dunnett",
         "ANOVA à un facteur": "Une ANOVA à un facteur",
         "ANOVA de Welch": "Une ANOVA de Welch à un facteur",
+        "ANOVA de Brown-Forsythe": ("Une ANOVA de Brown-Forsythe à un "
+                                    "facteur"),
         "Kruskal-Wallis": "Le test de Kruskal-Wallis",
         "Friedman": "Le test de Friedman",
         "Modèle mixte": "les contrastes estimés par le modèle",
@@ -587,7 +595,12 @@ SELF_CORRECTING = {"Tukey HSD", "Dunnett", "Games-Howell", "Dunnett T3"}
 CORRECTED = [key for key in st.CORRECTIONS if key != "none"]
 
 #: Global tests whose French name is feminine: "une ANOVA ... suivie de".
-FEMININE = {"ANOVA à un facteur", "ANOVA de Welch"}
+FEMININE = {"ANOVA à un facteur", "ANOVA de Welch", "ANOVA de Brown-Forsythe"}
+
+
+def _number(value: float, language: str) -> str:
+    text = f"{value:g}"
+    return text.replace(".", ",") if language == "fr" else text
 
 
 def _de(text: str) -> str:
@@ -750,7 +763,9 @@ def _categorical(spec, info, say, tests, language) -> list[str]:
                + (say["stars"] if spec.stats_format in ("stars", "both")
                   else "") + ".")
     if info.outliers:
-        out.append(say["grubbs"].format(count=len(info.outliers)))
+        out.append(say[spec.outlier_method].format(
+            count=len(info.outliers),
+            q=_number(spec.outlier_q, language)))
     return out
 
 
@@ -901,8 +916,7 @@ def _volcano(spec, info, say, tests) -> list[str]:
                  if spec.volcano_correction == "none" else
                  say["volcano_adjusted"].format(
                      method=say[spec.volcano_correction], least=least))
-    name = {"welch": "t de Welch", "student": "t de Student"}[
-        spec.volcano_test]
+    name = st.TEST_LABELS[spec.volcano_test]
     return [say["volcano"].format(rows=found["tested"], a=a, b=b,
                                   test=tests[name], n=n,
                                   corrected=corrected),

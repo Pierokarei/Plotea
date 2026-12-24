@@ -254,7 +254,7 @@ def test_every_example(label, language):
 # Tests between groups
 # --------------------------------------------------------------------------
 UNPAIRED = ["auto", "student", "welch", "mannwhitney", "welch_anova",
-            "anova_tukey", "kruskal_dunn"]
+            "brown_forsythe", "anova_tukey", "kruskal_dunn"]
 PAIRED = ["paired_t", "wilcoxon", "rm_anova", "friedman", "mixed"]
 
 
@@ -600,6 +600,30 @@ def test_volcano(settings):
     made, _, _ = run(*example("proteome", **settings), texts=False,
                      needs=["p_adj"])
     assert len(made.notes) == (settings.get("volcano_labels") != 0)
+
+
+@pytest.mark.parametrize("test", ["paired_t", "mannwhitney"])
+@pytest.mark.parametrize("long", [False, True])
+def test_volcano_of_pairs_and_ranks(test, long):
+    rng = np.random.default_rng(4)
+    df = pd.DataFrame({"Gène": [f"g{i}" for i in range(30)]})
+    own = rng.normal(0, 2, (30, 6))
+    for name, shift in (("Av", 0), ("Ap", 2)):
+        for i in range(6):
+            df[f"{name}_{i + 1}"] = (9 + own[:, i] + rng.normal(0, .4, 30)
+                                     + shift * (np.arange(30) < 9))
+    df.loc[2, "Av_3"] = np.nan
+    df.loc[4, df.columns[1:]] = 5.0
+    df.loc[6:9, df.columns[1:]] = df.loc[6:9, df.columns[1:]].round()
+    df.loc[11, ["Av_1", "Av_2", "Av_3", "Ap_4", "Ap_5"]] = np.nan
+    spec = PlotSpec(name="v", plot_type="volcano", group="Gène",
+                    y=list(df.columns[1:]), volcano_test=test)
+    if long:
+        df = df.melt("Gène", var_name="Temps", value_name="V")
+        df["Patient"] = df["Temps"].str[-1]
+        df["Temps"] = df["Temps"].str[:2]
+        spec.y, spec.subgroup, spec.volcano_subject = ["V"], "Temps", "Patient"
+    run(spec, df, texts=False, needs=["p_adj"])
 
 
 # --------------------------------------------------------------------------

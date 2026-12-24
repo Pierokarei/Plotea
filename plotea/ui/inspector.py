@@ -247,6 +247,7 @@ class Inspector(QWidget):
                 (self.cmb_interp_label, numeric, True),
                 (self.cmb_interp_factor, numeric, True),
                 (self.cmb_auc_subject, numeric, True),
+                (self.cmb_vol_subject, numeric, True),
                 (self.cmb_sum_err, numeric, True),
                 (self.cmb_sum_n, numeric, True),
                 # what the last render found is offered again after it;
@@ -806,6 +807,8 @@ class Inspector(QWidget):
         self.cmb_vol_test = self._bind(QComboBox(), "volcano_test")
         self.fill(self.cmb_vol_test, enums.VOLCANO_TEST)
         sec.add_row(tr("Test par ligne"), self.cmb_vol_test)
+        self.cmb_vol_subject = self._bind(QComboBox(), "volcano_subject")
+        sec.add_row(tr("Appariement"), self.cmb_vol_subject)
         self.cmb_vol_corr = self._bind(QComboBox(), "volcano_correction")
         self.fill(self.cmb_vol_corr, enums.CORRECTION)
         sec.add_row(tr("Correction"), self.cmb_vol_corr)
@@ -820,13 +823,14 @@ class Inspector(QWidget):
         self.spn_vol_names = self._bind(_int_spin(0, 100), "volcano_labels")
         sec.add_row(tr("Lignes nommées"), self.spn_vol_names)
         self.hint_volcano = hint(
-            tr("Un test t par ligne (gène, protéine) entre deux conditions. "
+            tr("Un test par ligne (gène, protéine) entre deux conditions. "
                "Format large : une ligne par gène, son nom dans « Grouper "
                "par », et une colonne par réplicat dans « Valeurs Y », "
                "nommées KO_1, KO_2, WT_1... Format long : le gène dans "
                "« Grouper par », la condition dans « Sous-groupe ». Des "
                "données déjà en log2 se comparent par leur différence. "
-               "Résultats dans l'onglet Tests multiples."))
+               "T apparié : KO_1 est comparé à WT_1, KO_2 à WT_2 ; en "
+               "format long, « Appariement » nomme le sujet. Résultats dans l'onglet Tests multiples."))
         sec.add_widget(self.hint_volcano)
         self.volcano_rows = (
             self.cmb_vol_test, self.cmb_vol_corr, self.cmb_vol_effect,
@@ -1044,6 +1048,16 @@ class Inspector(QWidget):
         self.chk_hide_ns = self._bind(QCheckBox(tr("Masquer les non significatifs")),
                                       "stats_hide_ns")
         sec.add_widget(self.chk_hide_ns)
+        self.cmb_outliers = self._bind(QComboBox(), "outlier_method")
+        self.fill(self.cmb_outliers, enums.OUTLIER_METHOD)
+        self.cmb_outliers.setToolTip(tr(
+            "Grubbs cherche une valeur aberrante à la fois. ROUT en trouve "
+            "plusieurs ensemble, même côte à côte ; Q est la part de fausses "
+            "alertes acceptée. Les valeurs sont signalées, jamais retirées."))
+        sec.add_row(tr("Aberrantes"), self.cmb_outliers)
+        self.spn_outlier_q = self._bind(_spin(0.1, 10.0, 0.1, 1), "outlier_q")
+        self.spn_outlier_q.setSuffix(" %")
+        sec.add_row(tr("Q (ROUT)"), self.spn_outlier_q)
         self.spn_gap = self._bind(_spin(0.02, 0.3, 0.01, 2),
                                   "stats_bracket_gap")
         sec.add_row(tr("Écart des barres"), self.spn_gap)
@@ -1139,6 +1153,9 @@ class Inspector(QWidget):
         self.hint_roc.setVisible(t == "roc")
         for widget in self.volcano_rows:
             self._set_row_visible(widget, t == "volcano")
+        self._set_row_visible(
+            self.cmb_vol_subject, t == "volcano" and bool(self.spec.subgroup)
+            and self.spec.volcano_test == "paired_t")
         self.hint_volcano.setVisible(t == "volcano")
         ba = t == "bland_altman"
         for picker, shown in ((self.cmb_test, not ct and not ba),
@@ -1203,10 +1220,13 @@ class Inspector(QWidget):
         # by itself
         for widget, shown in (
                 (self.cmb_design, cat),
+                (self.cmb_outliers, cat and not self.spec.uses_summary),
+                (self.spn_outlier_q, cat and not self.spec.uses_summary
+                 and self.spec.outlier_method == "rout"),
                 (self.cmb_repeated, cat and self.spec.stats_test == "mixed"
                  and t == "bar" and bool(self.spec.subgroup)),
                 (self.cmb_posthoc, cat and (
-                    self.spec.stats_test == "welch_anova"
+                    self.spec.stats_test in ("welch_anova", "brown_forsythe")
                     or self.spec.stats_test == "auto"
                     and not self.spec.says_nested))):
             widget.setVisible(shown)

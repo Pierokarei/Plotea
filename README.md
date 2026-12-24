@@ -40,10 +40,10 @@ tout texte d'interface sans traduction.
 | | |
 |---|---|
 | **Import** | CSV, TSV, TXT (séparateur et décimale détectés), Excel `.xlsx` / `.xlsm` / `.xls` multi-feuilles, collage depuis Excel, **fichiers GraphPad Prism `.pzfx`** |
-| **Types de graphiques** | courbes, nuages de points, histogrammes, boxplots, violin plots, barres avec erreurs (simples et groupées à deux facteurs), **courbes de survie Kaplan-Meier**, **tableaux de contingence** (barres empilées en pourcentages ou en effectifs), **avant/après apparié** (une ligne par sujet), **Bland-Altman** (concordance de deux méthodes de mesure), **cartes de chaleur** (valeurs, scores z, matrice de corrélation, classification hiérarchique), **courbes ROC** (aire sous la courbe de DeLong, seuil optimal, comparaison de marqueurs), **volcan** (un test t par ligne : gènes, protéines) |
+| **Types de graphiques** | courbes, nuages de points, histogrammes, boxplots, violin plots, barres avec erreurs (simples et groupées à deux facteurs), **courbes de survie Kaplan-Meier**, **tableaux de contingence** (barres empilées en pourcentages ou en effectifs), **avant/après apparié** (une ligne par sujet), **Bland-Altman** (concordance de deux méthodes de mesure), **cartes de chaleur** (valeurs, scores z, matrice de corrélation, classification hiérarchique), **courbes ROC** (aire sous la courbe de DeLong, seuil optimal, comparaison de marqueurs), **volcan** (un test par ligne : gènes, protéines) |
 | **Thématiques** | Nature, Science, Cell, PNAS, Minimal, Grayscale - typographie, largeur de colonne et palette conformes aux instructions aux auteurs |
 | **Export** | SVG, PDF, EPS (vectoriels, texte éditable) · PNG, TIFF, JPEG jusqu'à 1200 dpi (600 dpi par défaut) |
-| **Statistiques** | t de Student / Welch / apparié, Mann-Whitney, Wilcoxon, **ANOVA de Welch + Games-Howell ou Dunnett T3**, ANOVA + Tukey, Kruskal-Wallis, **Dunnett vs contrôle**, **ANOVA à mesures répétées** (avec correction de Greenhouse-Geisser), **modèle mixte** quand des mesures manquent (REML, Kenward-Roger, un ou deux facteurs), **modèle imbriqué** pour plusieurs cellules ou puits par sujet, **Friedman + Dunn** (p exact pour les petits effectifs), **tests t multiples** (un par ligne), **log-rank** sur les courbes de survie, **test exact de Fisher et khi²** (avec ou sans correction de Yates) sur les tableaux de contingence, avec odds ratio, risque relatif et V de Cramér ; corrections Bonferroni / Šidák / Holm / Holm-Šidák / FDR ; **corrélation de Pearson ou de Spearman** avec IC 95 % ; **détection de valeurs aberrantes (Grubbs)** ; barres de significativité automatiques, y compris sur les barres groupées à deux facteurs |
+| **Statistiques** | t de Student / Welch / apparié, Mann-Whitney, Wilcoxon, **ANOVA de Welch ou de Brown-Forsythe + Games-Howell ou Dunnett T3**, ANOVA + Tukey, Kruskal-Wallis, **Dunnett vs contrôle**, **ANOVA à mesures répétées** (avec correction de Greenhouse-Geisser), **modèle mixte** quand des mesures manquent (REML, Kenward-Roger, un ou deux facteurs), **modèle imbriqué** pour plusieurs cellules ou puits par sujet, **Friedman + Dunn** (p exact pour les petits effectifs), **tests multiples** (un par ligne : t de Welch, de Student, apparié, Mann-Whitney), **log-rank** sur les courbes de survie, **test exact de Fisher et khi²** (avec ou sans correction de Yates) sur les tableaux de contingence, avec odds ratio, risque relatif et V de Cramér ; corrections Bonferroni / Šidák / Holm / Holm-Šidák / FDR ; **corrélation de Pearson ou de Spearman** avec IC 95 % ; **détection de valeurs aberrantes (Grubbs ou ROUT)** ; barres de significativité automatiques, y compris sur les barres groupées à deux facteurs |
 | **Ajustements** | linéaire, polynomial, exponentiel, logarithmique, puissance, Michaelis-Menten, Hill 4PL et **5PL asymétrique** (dose-réponse), gaussienne, sigmoïde - ajustés sur chaque réplicat comme Prism, avec R², erreurs types et bande de confiance 95 % ; **pondération 1/Y ou 1/Y²** ; **comparaison de courbes** par le test F de Prism (« l'EC50 de A diffère-t-elle de celle de B ? », ou une seule courbe pour toutes les séries) ; **dosage sur gamme étalon** (ELISA, Bradford, qPCR) : concentration des échantillons inconnus avec IC 95 %, réplicats moyennés, facteur de dilution, sans extrapolation hors des étalons ; **aire sous la courbe** (méthode des trapèzes, ligne de base Y = 0, première valeur ou valeur fixée, erreur type de Bailer) avec une aire par sujet et comparaison des groupes en un clic |
 | **Figures composites** | plusieurs graphiques sur une même figure, grille au choix, lettres A/B/C automatiques, axes partageables |
 | **Transformations** | % du contrôle, normalisation 0-100, log10 / ln / log2, score z, soustraction de la ligne de base, rapport à une colonne, moyenne des réplicats |
@@ -472,16 +472,34 @@ sujets :
 Si une colonne nomme des sujets mesurés plusieurs fois et que le plan ne le dit
 pas, Plotea prévient. Exemple « Cellules par souris ».
 
-### Tests t multiples
+### Tests multiples
 
 Pour un protéome, un transcriptome ou une série de dosages : le graphique
-**Volcan** fait un test t (Welch par défaut) par ligne entre deux conditions,
+**Volcan** fait un test par ligne entre deux conditions (t de Welch par défaut, de
+Student ou apparié, Mann-Whitney),
 corrige les p pour le nombre de lignes (Benjamini-Hochberg par défaut) et
 colore celles qui restent significatives, au-delà d'un effet minimal si vous
 en fixez un. Une ligne par gène et une colonne par réplicat, nommées `KO_1`,
 `KO_2`, `WT_1`… ; ou, en format long, le gène dans « Grouper par » et la
-condition dans « Sous-groupe ». Le tableau complet est dans l'onglet **Tests
+condition dans « Sous-groupe ». Avec le t apparié, `KO_1` est comparé à
+`WT_1`, `KO_2` à `WT_2` ; en format long, « Appariement » nomme le sujet.
+Mann-Whitney demande assez de valeurs : à trois contre trois, il ne peut rien
+montrer, et Plotea le dit. Le tableau complet est dans l'onglet **Tests
 multiples** ; exemple « Protéome ».
+
+### Valeurs aberrantes
+
+L'onglet **Aberrantes** du panneau Analyses signale, groupe par groupe, les
+valeurs trop éloignées des autres. Dans la section **Statistiques** :
+
+- **Grubbs** (par défaut) cherche une valeur à la fois : deux valeurs
+  aberrantes voisines peuvent se cacher l'une l'autre ;
+- **ROUT** (Motulsky et Brown, 2006), la méthode que Prism recommande, en
+  trouve plusieurs ensemble ; **Q** est la part de fausses alertes acceptée,
+  1 % par défaut.
+
+Plotea signale et ne retire jamais rien : écarter une mesure est une décision
+qui se justifie dans l'article, et pas seulement par un test.
 
 ### Comparer des courbes ajustées
 
@@ -692,8 +710,8 @@ publié) et le test qui vérifie que Plotea la calcule correctement.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # série rapide, sans fenêtre : 1792 tests, ~2 min
-pytest                      # 2203 tests, environ 8 minutes
+pytest -m "not gui"         # série rapide, sans fenêtre : 1825 tests, ~2 min
+pytest                      # 2238 tests, environ 8 minutes
 pytest tests/test_anova.py  # une seule suite
 pytest -k paired            # un seul sujet (les tests appariés)
 ```
@@ -716,13 +734,13 @@ avant chaque commit, et la CI lance toujours la suite complète.
 | `test_power.py` | nombre de sujets et puissance : résultats publiés de G*Power, puissance annoncée contre des milliers d'expériences simulées et analysées par Plotea |
 | `test_nested.py` | plusieurs mesures par sujet : exemple publié de Sokal et Rohlf, égalité avec le test t et l'ANOVA des moyennes, fausses alertes simulées, dessin, script et import Prism |
 | `test_ranks.py` | Friedman et Spearman : p exact contre le dénombrement complet et les tables de 1937, corrections de Šidák |
-| `test_multiple.py` | tests t multiples : chaque ligne contre SciPy, fausses découvertes simulées, volcan, 20 000 lignes |
+| `test_multiple.py` | tests multiples (t, t apparié, Mann-Whitney) : chaque ligne contre SciPy, fausses découvertes simulées, volcan, 20 000 lignes |
 | `test_fit_weights.py` | 5PL et pondération 1/Y² : équation de Prism, moindres carrés pondérés résolus à la main, couverture des dosages |
 | `test_fit_names.py` | paramètres ajustés : « Bas » est le plateau inférieur, même quand la courbe descend, et c'est lui que l'on compare |
 | `test_fit_compare.py` | comparaison de courbes, vérifiée contre l'analyse de covariance et sur son taux de fausses alertes |
 | `test_methods.py` | paragraphe Méthodes : le test nommé est celui qui a tourné, les deux langues se correspondent |
 | `test_paired.py` | avant/après : une ligne par sujet, t apparié recommandé, Wilcoxon au choix |
-| `test_recommended.py` | test recommandé d'après le plan déclaré ; ANOVA de Welch, Games-Howell et Dunnett T3 vérifiés par leurs identités et par simulation sous variances inégales |
+| `test_recommended.py` | test recommandé d'après le plan déclaré ; ANOVA de Welch et de Brown-Forsythe, Games-Howell et Dunnett T3 vérifiés par leurs identités et par simulation sous variances inégales |
 | `test_bland_altman.py` | Bland-Altman : biais et limites de l'article de 1986 retrouvés |
 | `test_heatmap.py` | cartes de chaleur : scores z, corrélation, regroupement, échelles |
 | `test_standard_curve.py` | dosage sur gamme étalon : 4PL résolu à la main, intervalle de prédiction inverse classique, dilutions, hors gamme |
@@ -733,7 +751,7 @@ avant chaque commit, et la CI lance toujours la suite complète.
 | `test_broken_axis.py` | axe interrompu : deux parties, une seule légende, coupures impossibles refusées, figures composites |
 | `test_stats_fixes.py` | barres groupées, tests appariés, valeurs manquantes |
 | `test_anova.py` | ANOVA à deux facteurs, un même test pour toutes les paires |
-| `test_advanced_stats.py` | Dunnett, ANOVA à mesures répétées, valeurs aberrantes |
+| `test_advanced_stats.py` | Dunnett, ANOVA à mesures répétées, valeurs aberrantes (Grubbs ; ROUT face à l'exemple de ses auteurs et aux simulations publiées par GraphPad) |
 | `test_validation.py` | descriptives, ANOVA et Tukey, corrections de Holm et de Benjamini-Hochberg contre leurs définitions et l'exemple publié de 1995 |
 | `test_validation_page.py` | la page Validation statistique ne cite que des tests qui existent |
 | `test_survival.py` | Kaplan-Meier et log-rank, vérifiés sur un essai publié |

@@ -32,6 +32,7 @@ _OWN_FIELDS = {"name", "dataset", "per_table", "dpi_preview", "notes"}
 #: start out as a column's name.
 COLUMN_FIELDS = ("x", "group", "subgroup", "event_col", "stats_pair_by",
                  "interp_label", "interp_factor", "auc_subject",
+                 "volcano_subject",
                  "summary_err", "summary_n")
 COLUMN_LISTS = ("y", "error_cols")
 _NAMED_AFTER_COLUMNS = ("xlabel", "ylabel", "legend_title", "fit_compare",
@@ -206,6 +207,7 @@ class PlotSpec:
     roc_youden: bool = True         # mark the optimal cut-off
     # one t test per row (gene, protein) between two conditions
     volcano_test: str = "welch"
+    volcano_subject: str = ""       # paired, in a long table: the subject
     volcano_correction: str = "fdr_bh"   # its own: a screen is not a figure
     volcano_effect: str = "difference"   # difference / log2 ratio
     volcano_ref: str = ""           # the condition compared with; "" first
@@ -227,6 +229,8 @@ class PlotSpec:
     # what the recommended test is chosen from: declared, not guessed
     design: str = "unknown"          # unknown / independent / paired
     repeated_factor: str = "auto"    # mixed model on two factors
+    outlier_method: str = "grubbs"
+    outlier_q: float = 1.0           # ROUT: false discoveries accepted, %
     posthoc: str = "games_howell"    # after an ANOVA of Welch
     stats_format: str = "stars"
     stats_correction: str = "holm"

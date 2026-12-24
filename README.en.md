@@ -35,10 +35,10 @@ any interface text that has no translation.
 | | |
 |---|---|
 | **Import** | CSV, TSV, TXT (separator and decimal mark detected), multi-sheet Excel `.xlsx` / `.xlsm` / `.xls`, paste from Excel, **GraphPad Prism `.pzfx` files** |
-| **Plot types** | line, scatter, histogram, box plot, violin plot, bars with error bars (simple, and grouped with two factors), **Kaplan-Meier survival curves**, **contingency tables** (bars stacked in percentages or counts), **paired before-after** (one line per subject), **Bland-Altman** (agreement of two measurement methods), **heat maps** (values, z-scores, correlation matrix, hierarchical clustering), **ROC curves** (DeLong's area under the curve, optimal cut-off, markers compared), **volcano** (one t test per row: genes, proteins) |
+| **Plot types** | line, scatter, histogram, box plot, violin plot, bars with error bars (simple, and grouped with two factors), **Kaplan-Meier survival curves**, **contingency tables** (bars stacked in percentages or counts), **paired before-after** (one line per subject), **Bland-Altman** (agreement of two measurement methods), **heat maps** (values, z-scores, correlation matrix, hierarchical clustering), **ROC curves** (DeLong's area under the curve, optimal cut-off, markers compared), **volcano** (one test per row: genes, proteins) |
 | **Themes** | Nature, Science, Cell, PNAS, Minimal, Grayscale: typography, column width and palette that follow each journal's author guidelines |
 | **Export** | SVG, PDF, EPS (vector, editable text) · PNG, TIFF, JPEG up to 1200 dpi (600 dpi by default) |
-| **Statistics** | Student's / Welch's / paired t-test, Mann-Whitney, Wilcoxon, **Welch ANOVA + Games-Howell or Dunnett T3**, ANOVA + Tukey, Kruskal-Wallis, **Dunnett vs control**, **repeated-measures ANOVA** (with Greenhouse-Geisser correction), **mixed model** when measurements are missing (REML, Kenward-Roger, one or two factors), **nested model** for several cells or wells per subject, **Friedman + Dunn** (exact p for small samples), **multiple t tests** (one per row), **log-rank** on survival curves, **Fisher's exact test and chi-square** (with or without Yates' correction) on contingency tables, with odds ratio, relative risk and Cramér's V; Bonferroni / Šidák / Holm / Holm-Šidák / FDR corrections; **Pearson or Spearman correlation** with its 95 % CI; **outlier detection (Grubbs)**; automatic significance bars, including on bars grouped by two factors |
+| **Statistics** | Student's / Welch's / paired t-test, Mann-Whitney, Wilcoxon, **Welch or Brown-Forsythe ANOVA + Games-Howell or Dunnett T3**, ANOVA + Tukey, Kruskal-Wallis, **Dunnett vs control**, **repeated-measures ANOVA** (with Greenhouse-Geisser correction), **mixed model** when measurements are missing (REML, Kenward-Roger, one or two factors), **nested model** for several cells or wells per subject, **Friedman + Dunn** (exact p for small samples), **multiple tests** (one per row: Welch's, Student's or paired t, Mann-Whitney), **log-rank** on survival curves, **Fisher's exact test and chi-square** (with or without Yates' correction) on contingency tables, with odds ratio, relative risk and Cramér's V; Bonferroni / Šidák / Holm / Holm-Šidák / FDR corrections; **Pearson or Spearman correlation** with its 95 % CI; **outlier detection (Grubbs or ROUT)**; automatic significance bars, including on bars grouped by two factors |
 | **Fits** | linear, polynomial, exponential, logarithmic, power, Michaelis-Menten, Hill 4PL and **asymmetric 5PL** (dose-response), Gaussian, sigmoid, fitted to every replicate as Prism does, with R², standard errors and a 95 % confidence band; **1/Y or 1/Y² weighting**; **curve comparison** with Prism's F test ("does A's EC50 differ from B's?", or one curve for all series); **standard curve assays** (ELISA, Bradford, qPCR): concentration of unknown samples with a 95 % CI, replicates averaged, dilution factor, no extrapolation beyond the standards; **area under the curve** (trapezoidal rule, baseline Y = 0, first value or a fixed value, Bailer's standard error) with one area per subject and groups compared in one click |
 | **Composite figures** | several plots on one figure, grid of your choice, automatic A/B/C lettering, shared axes |
 | **Transforms** | percent of control, 0-100 normalization, log10 / ln / log2, z-score, baseline subtraction, ratio to a column, mean of replicates |
@@ -447,16 +447,34 @@ the subjects:
 If a column names subjects measured several times and the design does not say
 so, Plotea warns you. Example "Cells per mouse".
 
-### Multiple t tests
+### Multiple tests
 
 For a proteome, a transcriptome or a series of assays: the **Volcano** plot
-runs one t test (Welch by default) per row between two conditions, corrects
+runs one test per row between two conditions (Welch's t by default,
+Student's or paired t, Mann-Whitney), corrects
 the p-values for the number of rows (Benjamini-Hochberg by default) and
 colours those that stay significant, beyond a smallest effect if you set
 one. One line per gene and one column per replicate, named `KO_1`, `KO_2`,
 `WT_1`…; or, in long format, the gene in "Group by" and the condition in
-"Subgroup". The whole table is in the **Multiple tests** tab; example
+"Subgroup". With the paired t, `KO_1` is compared with `WT_1`, `KO_2` with
+`WT_2`; in long format, "Pairing" names the subject. Mann-Whitney needs
+enough values: with three against three it cannot show anything, and Plotea
+says so. The whole table is in the **Multiple tests** tab; example
 "Proteome".
+
+### Outliers
+
+The **Outliers** tab of the Analyses panel flags, group by group, the values
+too far from the others. In the **Statistics** section:
+
+- **Grubbs** (the default) looks for one value at a time: two outliers close
+  to each other can hide each other;
+- **ROUT** (Motulsky and Brown, 2006), the method Prism recommends, finds
+  several together; **Q** is the share of false alarms accepted, 1 % by
+  default.
+
+Plotea flags and never removes anything: leaving a measurement out is a
+decision to be justified in the article, and not by a test alone.
 
 ### Comparing fitted curves
 
@@ -667,8 +685,8 @@ dataset) and the test that checks Plotea computes it correctly.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # quick run, no window: 1792 tests, ~2 min
-pytest                      # 2203 tests, about 8 minutes
+pytest -m "not gui"         # quick run, no window: 1825 tests, ~2 min
+pytest                      # 2238 tests, about 8 minutes
 pytest tests/test_anova.py  # a single suite
 pytest -k paired            # a single topic (paired tests)
 ```
@@ -691,13 +709,13 @@ commit, and the CI always runs the whole suite.
 | `test_power.py` | number of subjects and power: published G*Power results, announced power against thousands of simulated experiments analysed by Plotea |
 | `test_nested.py` | several measurements per subject: published example of Sokal and Rohlf, equality with the t test and ANOVA of the means, simulated false alarms, drawing, script and Prism import |
 | `test_ranks.py` | Friedman and Spearman: exact p against full enumeration and the 1937 tables, Šidák corrections |
-| `test_multiple.py` | multiple t tests: each row against SciPy, simulated false discoveries, volcano, 20,000 rows |
+| `test_multiple.py` | multiple tests (t, paired t, Mann-Whitney): each row against SciPy, simulated false discoveries, volcano, 20,000 rows |
 | `test_fit_weights.py` | 5PL and 1/Y² weighting: Prism's equation, weighted least squares solved by hand, assay coverage |
 | `test_fit_names.py` | fitted parameters: “Bottom” is the lower plateau even when the curve falls, and it is the one compared |
 | `test_fit_compare.py` | curve comparison, checked against the analysis of covariance and on its false-alarm rate |
 | `test_methods.py` | Methods paragraph: the test named is the one that ran, both languages match |
 | `test_paired.py` | before-after: one line per subject, paired t recommended, Wilcoxon on request |
-| `test_recommended.py` | recommended test from the declared design; Welch ANOVA, Games-Howell and Dunnett T3 checked by their identities and by simulation under unequal variances |
+| `test_recommended.py` | recommended test from the declared design; Welch and Brown-Forsythe ANOVA, Games-Howell and Dunnett T3 checked by their identities and by simulation under unequal variances |
 | `test_bland_altman.py` | Bland-Altman: the bias and limits of the 1986 paper recovered |
 | `test_heatmap.py` | heat maps: z-scores, correlation, clustering, colour scales |
 | `test_standard_curve.py` | standard curve assays: 4PL solved by hand, the textbook inverse prediction interval, dilutions, out of range |
@@ -708,7 +726,7 @@ commit, and the CI always runs the whole suite.
 | `test_broken_axis.py` | broken axis: two parts, one legend, impossible breaks refused, composite figures |
 | `test_stats_fixes.py` | grouped bars, paired tests, missing values |
 | `test_anova.py` | two-way ANOVA, one test for every pair |
-| `test_advanced_stats.py` | Dunnett, repeated-measures ANOVA, outliers |
+| `test_advanced_stats.py` | Dunnett, repeated-measures ANOVA, outliers (Grubbs; ROUT against its authors' example and GraphPad's published simulations) |
 | `test_validation.py` | descriptives, ANOVA and Tukey, Holm and Benjamini-Hochberg corrections against their definitions and the published 1995 example |
 | `test_validation_page.py` | the Statistical validation page cites only tests that exist |
 | `test_survival.py` | Kaplan-Meier and log-rank, checked against a published trial |

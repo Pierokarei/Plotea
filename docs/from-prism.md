@@ -62,6 +62,7 @@ and **“Export CSV”** take out the table on screen.
 | Paired t test, Wilcoxon | “Paired t”, “Paired Wilcoxon”, with the **“Pairing”** column (long format) or in wide format |
 | One-way ANOVA + Tukey | “ANOVA + Tukey” |
 | Welch ANOVA + Games-Howell or Dunnett T3 | “Welch ANOVA”, then **“Pairs after Welch”** |
+| Brown-Forsythe ANOVA | “Brown-Forsythe ANOVA”; Prism shows both at once, Plotea the one you choose |
 | t test or ANOVA from mean, SD (or SEM) and N | bars, **“Means already computed”**; same tests, same P values as with the measurements |
 | Kruskal-Wallis + Dunn | “Kruskal-Wallis + Dunn” |
 | Comparison with a control (Dunnett) | “Dunnett (vs control)”, then **“Control”** |
@@ -72,8 +73,8 @@ and **“Export CSV”** take out the table on screen.
 | Friedman + Dunn | “Friedman + Dunn”, with the **“Pairing”** column or in wide format; exact P value for small samples |
 | Two-way ANOVA | bars with **“Group by”** and **“Subgroup”**; **“Two-way ANOVA”** tab |
 | Multiple comparisons correction | **“Correction”**: Bonferroni, Šidák, Holm, Holm-Šidák, Benjamini-Hochberg (FDR) |
-| Multiple t tests (one per row), volcano plot | “Multiple t tests (volcano)” type; **“Multiple tests”** tab |
-| Outliers (Grubbs) | **“Outliers”** tab |
+| Multiple tests (one per row: t, paired t, Mann-Whitney), volcano plot | “Multiple tests (volcano)” type; **“Multiple tests”** tab |
+| Outliers (Grubbs, ROUT) | **“Statistics”** section, **“Outliers”**; results in the **“Outliers”** tab |
 | Contingency table (Fisher, chi-square) | “Contingency (counts)” type; odds ratio, relative risk and Cramér's V in the **“Effects”** tab |
 | Survival (Kaplan-Meier, log-rank) | “Survival (Kaplan-Meier)” type; median survival under **“Descriptive”** |
 | Nonlinear regression | **“Curve fitting”** section, **“Model”**; parameters, R² and errors in the **“Fits”** tab |
@@ -127,13 +128,10 @@ So that you do not find out halfway through an analysis:
 - Column or Grouped tables entered with **upper and lower limits** are
   imported but not plotted yet (mean / SD, SEM or CV, with or without N,
   are);
-- no **Brown-Forsythe** test;
 - **mixed model**: one or two factors, not three; **nested model**: a single
   one (with two factors, the means per subject are compared);
-- no **ROUT** method for outliers (Grubbs only);
+- **ROUT**: on groups, not yet on the points of a fitted curve;
 - no **Cox regression**;
-- **multiple tests**: unpaired t tests only, neither paired nor
-  Mann-Whitney;
 - **weighting** by 1/Y and 1/Y² only, neither 1/X nor 1/X²;
 - **power**: neither survival, nor correlations, nor groups of unequal
   sizes.

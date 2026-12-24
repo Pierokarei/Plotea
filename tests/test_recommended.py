@@ -61,6 +61,53 @@ def test_welch_anova_follows_welchs_formula():
     assert got[3] == pytest.approx(sps.f.sf(F, k - 1, df2), rel=1e-10)
 
 
+#: Magnesium in Romano-British pottery from four kilns (Tubb et al. 1980),
+#: as distributed with R (carData::Pottery).
+POTTERY = [np.array(v) for v in (
+    [4.30, 3.43, 3.88, 5.64, 5.34, 3.47, 4.26, 5.91, 4.52, 7.23, 5.69, 5.51,
+     4.45, 3.94], [3.94, 3.77], [.67, .63, .67, .68, .72],
+    [.56, .67, .53, .67, .60])]
+
+
+def test_brown_forsythe_on_published_data():
+    """R's onewaytests::bf.test gives 13.734 degrees of freedom."""
+    f, df1, df2, p = st.brown_forsythe(POTTERY)
+    assert df1 == 3 and df2 == pytest.approx(13.734, abs=5e-4)
+    assert p == pytest.approx(sps.f.sf(f, 3, df2))
+
+
+def test_brown_forsythe_meets_the_tests_it_extends():
+    f, df1, df2, p = st.brown_forsythe([A, B])
+    alone = sps.ttest_ind(A, B, equal_var=False)
+    assert (df1, df2) == (1, pytest.approx(alone.df))
+    assert f == pytest.approx(alone.statistic ** 2)
+    assert p == pytest.approx(alone.pvalue)
+    # groups of the same size: the ordinary F, with fewer degrees of freedom
+    same = [g[:6] for g in (A, B, C)]
+    f, _, df2, _ = st.brown_forsythe(same)
+    assert f == pytest.approx(sps.f_oneway(*same).statistic)
+    assert df2 < 15
+
+
+def test_brown_forsythe_holds_five_percent_with_unequal_variances():
+    rng = np.random.default_rng(8)
+    wrong = sum(st.brown_forsythe([rng.normal(0, s, n) for s, n in
+                                   ((1, 16), (2, 10), (4, 6))])[3] < .05
+                for _ in range(3000)) / 3000
+    assert .035 < wrong < .075
+
+
+def test_brown_forsythe_is_followed_by_the_same_pairs_as_welch():
+    groups = dict(zip("ABC", (A, B, C)))
+    one, two = (st.pairwise(groups, t) for t in ("welch_anova",
+                                                 "brown_forsythe"))
+    assert [c.p_adj for c in one] == [c.p_adj for c in two]
+    name, stat, _ = st.omnibus(groups, "brown_forsythe")
+    assert name == "ANOVA de Brown-Forsythe"
+    assert stat == st.brown_forsythe([A, B, C])[0]
+    assert np.isnan(st.brown_forsythe([[1, 1], [2, 2]])).all()
+
+
 def test_games_howell_of_two_groups_is_welchs_t():
     (comp,) = st.games_howell({"A": A, "B": B}, [("A", "B")])
     assert comp.p == pytest.approx(welch_t(A, B)[1], rel=1e-8)
@@ -400,3 +447,19 @@ def test_the_explanation_does_not_hold_the_panel_open(window):
         window.resizeDocks([dock], [height], Qt.Orientation.Vertical)
         app.processEvents()
         assert abs(dock.height() - height) <= 30, (height, dock.height())
+
+
+def test_the_panel_offers_what_the_test_and_the_method_use(window):
+    from plotea.core import demo
+    window.load_example(next(k for k, v in demo.EXAMPLES.items()
+                             if v is demo.viability))
+    window._render_now()
+    panel = window.inspector
+    assert panel.spn_outlier_q.isHidden()
+    assert not panel.cmb_outliers.isHidden()
+    for test, shown in (("brown_forsythe", True), ("student", False)):
+        panel.cmb_test.setCurrentIndex(panel.cmb_test.findData(test))
+        assert panel.cmb_posthoc.isHidden() != shown
+    panel.cmb_outliers.setCurrentIndex(panel.cmb_outliers.findData("rout"))
+    assert not panel.spn_outlier_q.isHidden()
+    assert panel.spec.outlier_method == "rout"

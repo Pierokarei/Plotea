@@ -1,4 +1,4 @@
-"""One t test per row: every row the test it would have alone, all of them
+"""One test per row: every row the test it would have alone, all of them
 corrected together, and a plot that says which way each one goes."""
 import numpy as np
 import pandas as pd
@@ -31,7 +31,7 @@ def spec_of(df, **fields) -> PlotSpec:
 def computed(df, test="welch", correction="fdr_bh", **fields):
     rows, problem = multiple.extract(df, spec_of(df, **fields))
     assert not problem
-    return rows, multiple.t_tests(rows, test, correction)
+    return rows, multiple.tests(rows, test, correction)
 
 
 @pytest.mark.parametrize("test, equal", [("welch", False), ("student", True)])
@@ -208,3 +208,142 @@ def test_the_window_finds_the_columns(window):
     window._render_now()
     assert window.stats_panel._info.volcano["conditions"] == (
         "Traité", "Contrôle")
+
+
+# --------------------------------------------------------------------------
+# Paired rows, and ranks
+# --------------------------------------------------------------------------
+def patients(rows=40, seed=2, holes=True) -> pd.DataFrame:
+    """Six patients before and after, far apart from one another."""
+    rng = np.random.default_rng(seed)
+    own = rng.normal(0, 3, (rows, 6))
+    df = pd.DataFrame({"gène": [f"g{i}" for i in range(rows)]})
+    for name, shift in (("Av", 0.0), ("Ap", 2.5)):
+        for i in range(6):
+            df[f"{name}_{i + 1}"] = 20 + own[:, i] + rng.normal(
+                0, 0.5, rows) + shift * (np.arange(rows) < 8)
+    if holes:
+        df.loc[3, "Av_2"] = np.nan
+        df.loc[5, ["Ap_1", "Ap_4"]] = np.nan
+    return df
+
+
+def test_paired_rows_get_the_paired_t_test():
+    df = patients()
+    # the columns of a condition in any order: the number says the patient
+    df = df[["gène", *sorted(df.columns[1:], key=lambda c: (c[-1], c[1]),
+                             reverse=True)]]
+    rows, found = computed(df, "paired_t", volcano_ref="Av",
+                           volcano_test="paired_t")
+    assert rows.conditions == ("Av", "Ap")
+    for i, line in df.iterrows():
+        a, b = (line[[f"{n}_{k}" for k in range(1, 7)]].astype(float)
+                .to_numpy() for n in ("Av", "Ap"))
+        both = np.isfinite(a) & np.isfinite(b)
+        alone = sps.ttest_rel(b[both], a[both])
+        assert found["t"][i] == pytest.approx(alone.statistic)
+        assert found["p"][i] == pytest.approx(alone.pvalue)
+        assert list(found["n"][i]) == [both.sum()] * 2
+        assert found["difference"][i] == pytest.approx(
+            (b - a)[both].mean())
+    # what the patients differ by hides everything from the unpaired test
+    _, apart = computed(df, "welch", volcano_ref="Av")
+    assert (found["p_adj"][:8] < .05).all()
+    assert not (apart["p_adj"][:8] < .05).any()
+
+
+def test_a_long_table_names_its_subjects():
+    df = patients()
+    long = df.melt("gène", var_name="c", value_name="v")
+    long["patient"] = "P" + long["c"].str[-1]
+    long["c"] = long["c"].str[:2]
+    # one measurement in two halves, on either side of its value
+    split = long.head(7).assign(v=long["v"] - 1)
+    long.loc[long.index[:7], "v"] += 1
+    long = pd.concat([long, split]).sample(frac=1, random_state=1)
+    settings = dict(subgroup="c", y=["v"], volcano_ref="Av",
+                    volcano_test="paired_t")
+    rows, problem = multiple.extract(long, spec_of(long, **settings))
+    assert rows is None and "Appariement" in problem
+    again, other = computed(long, "paired_t", volcano_subject="patient",
+                            **settings)
+    rows, found = computed(df, "paired_t", volcano_test="paired_t",
+                           volcano_ref="Av")
+    order = [again.names.index(name) for name in rows.names]
+    assert other["p"][order] == pytest.approx(found["p"])
+
+
+def test_two_columns_of_the_same_number_are_refused():
+    df = patients().rename(columns={"Av_3": "Av-2"})
+    rows, problem = multiple.extract(df, spec_of(df, volcano_test="paired_t"))
+    assert rows is None and "réplicat" in problem
+
+
+def test_rows_are_ranked_as_scipy_does_alone():
+    rng = np.random.default_rng(5)
+    df = pd.DataFrame({"gène": [f"g{i}" for i in range(50)]})
+    for name, size in (("A", 5), ("B", 9)):
+        for i in range(size):
+            df[f"{name}_{i + 1}"] = rng.normal(5 + 2 * (name == "B"), 2, 50)
+    df.loc[10:20, df.columns[1:]] = df.loc[10:20, df.columns[1:]].round()
+    df.loc[3, ["A_1", "B_2"]] = np.nan
+    df.loc[4, df.columns[1:]] = 2.0
+    rows, found = computed(df, "mannwhitney")
+    for i, line in df.drop(index=4).iterrows():
+        a, b = (line[[c for c in df if c.startswith(n + "_")]].astype(float)
+                .dropna() for n in "AB")
+        alone = sps.mannwhitneyu(b, a)
+        assert found["t"][i] == alone.statistic
+        assert found["p"][i] == pytest.approx(alone.pvalue)
+    assert np.isnan(found["p"][4])
+    table = multiple.table(rows, found, np.zeros(50), test="mannwhitney")
+    assert "U" in table[0] and "ddl" not in table[0]
+
+
+def test_too_few_values_for_ranks_is_said():
+    df = wide()
+    info = render(Figure(), spec_of(df, volcano_test="mannwhitney"), df)
+    assert any("inférieur à 0.057" in w for w in info.warnings)
+    df = patients(holes=False)
+    info = render(Figure(), spec_of(df, volcano_test="mannwhitney"), df)
+    assert not info.warnings
+
+
+def test_ranks_of_twenty_thousand_rows_take_no_time():
+    import time
+    rng = np.random.default_rng(1)
+    df = pd.DataFrame(rng.normal(0, 1, (20_000, 12)),
+                      columns=[f"{c}_{i}" for c in "AB" for i in range(6)])
+    df.insert(0, "gène", [f"g{i}" for i in range(20_000)])
+    start = time.perf_counter()
+    computed(df, "mannwhitney")
+    computed(df, "paired_t", volcano_test="paired_t")
+    assert time.perf_counter() - start < 5
+
+
+@pytest.mark.parametrize("test, words", [
+    ("paired_t", "paired t tests"), ("mannwhitney", "Mann-Whitney U tests")])
+def test_methods_name_the_test_of_each_row(test, words):
+    df = patients()
+    spec = spec_of(df, volcano_test=test)
+    info = render(Figure(), spec, df)
+    assert words in methods.methods_text(spec, info, "en")
+
+
+def test_the_panel_asks_for_the_subject_only_when_needed(window):
+    from plotea.core.dataset import Dataset
+    df = patients().melt("gène", var_name="c", value_name="v")
+    df["patient"], df["c"] = "P" + df["c"].str[-1], df["c"].str[:2]
+    ds = window.project.add_dataset(Dataset("P", df))
+    window.data_panel.set_datasets(window.project.datasets,
+                                   window.project.datasets.index(ds))
+    spec = window.project.add_plot(spec_of(df, dataset="P", subgroup="c",
+                                           y=["v"], name="V"))
+    window._sync_tabs(window.project.plots.index(spec))
+    panel = window.inspector
+    assert panel.cmb_vol_subject.isHidden()
+    panel.cmb_vol_test.setCurrentIndex(panel.cmb_vol_test.findData("paired_t"))
+    assert not panel.cmb_vol_subject.isHidden()
+    panel.cmb_vol_subject.setCurrentText("patient")
+    window._render_now()
+    assert window.canvas.last_info.volcano["tested"] == 40

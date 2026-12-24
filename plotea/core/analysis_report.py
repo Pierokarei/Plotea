@@ -28,6 +28,7 @@ from .enums import (
     CORRECTION,
     DESIGN,
     FIT_WEIGHT,
+    OUTLIER_METHOD,
     REPEATED,
     STATS_MODE,
     STATS_TEST,
@@ -172,6 +173,11 @@ def settings(spec: PlotSpec, info) -> list[tuple[str, str]]:
                       x for x in (spec.summary_err, tr(SUMMARY_KIND.label(
                           spec.summary_kind))) if x)),
                   (tr("Effectif (n)"), spec.summary_n)]
+    if spec.is_categorical and not spec.uses_summary:
+        method = tr(OUTLIER_METHOD.label(spec.outlier_method))
+        if spec.outlier_method == "rout":
+            method += f" (Q = {spec.outlier_q:g} %)"
+        pairs.append((tr("Valeurs aberrantes"), method))
     if spec.stats_enabled and spec.is_categorical:
         test = tr(STATS_TEST.label(spec.stats_test))
         if spec.stats_test == "auto" and info.test_used:
