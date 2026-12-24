@@ -1517,7 +1517,8 @@ def draw_survival(ax, df: pd.DataFrame, spec: PlotSpec, theme: Theme,
     if len(curves) >= 2 and spec.stats_enabled:
         chi2, p, _ = st.logrank(curves)
         info.omnibus = ("Log-rank", chi2, p)
-        if len(curves) > 2:
+        if len(curves) > 2 \
+                and not _too_many_pairs(len(curves), spec, info):
             info.comparisons = recall(st.logrank_pairs, curves,
                                       spec.stats_correction)
     return {}, {}
@@ -1570,30 +1571,44 @@ def _first_seen(values: pd.Series) -> list:
     return list(dict.fromkeys(values.dropna()))
 
 
-def extract_contingency(df: pd.DataFrame, spec: PlotSpec):
+def count_columns(df: pd.DataFrame, spec: PlotSpec) -> list[str]:
+    """The columns of counts of a contingency table: not the one that names
+    the groups, ticked or not."""
+    return [c for c in spec.y if c in df.columns and c != spec.group]
+
+
+def _cells(df: pd.DataFrame, columns: list[str]) -> pd.DataFrame:
+    cells = df[columns].apply(pd.to_numeric, errors="coerce")
+    return cells.replace([np.inf, -np.inf], np.nan)
+
+
+def extract_contingency(df: pd.DataFrame, spec: PlotSpec,
+                        notes: list | None = None):
     """(counts, groups, outcomes, problem) from either layout of the data.
 
     Counts already totalled, as in Prism: one row per group (named by the
     "Grouper par" column) and one column of counts per outcome, ticked in
     "Valeurs Y". Or raw data, one row per subject: "Grouper par" gives the
     group and "Sous-groupe" the outcome, and the counts are tallied here.
+    What is to be known of empty cells is added to `notes`.
     """
-    y = [c for c in spec.y if c in df.columns]
+    y = count_columns(df, spec)
     if y:
-        frame = df[[c for c in [spec.group] if c in df.columns] + y].copy()
-        values = frame[y].apply(pd.to_numeric, errors="coerce")
-        keep = values.notna().any(axis=1)
-        frame, values = frame[keep], values[keep].fillna(0.0)
-        if spec.group in frame.columns:
-            labels = frame[spec.group].astype(str)
-            groups = _first_seen(labels)
+        cells = _cells(df, y)
+        if spec.group in df.columns:
             # a group written on two rows is one group: add its counts up
-            counts = values.groupby(labels, sort=False).sum().loc[groups]
+            named = df[spec.group].notna() | cells.notna().any(axis=1)
+            cells = cells[named]
+            labels = df.loc[named, spec.group].astype(str)
         else:
-            groups = [tr("Ligne {number}").format(number=i + 1)
-                      for i in range(len(values))]
-            counts = values
-        return counts.to_numpy(dtype=float), groups, y, ""
+            cells = cells.dropna(how="all")
+            labels = pd.Series([tr("Ligne {number}").format(number=i + 1)
+                                for i in range(len(cells))],
+                               index=cells.index, dtype=object)
+        counts, said = guards.counted(cells, labels)
+        if notes is not None:
+            notes += said
+        return counts.to_numpy(dtype=float), list(counts.index), y, ""
     if spec.group in df.columns and spec.subgroup in df.columns \
             and spec.group != spec.subgroup:
         frame = df[[spec.group, spec.subgroup]].dropna().astype(str)
@@ -1617,7 +1632,8 @@ def draw_contingency(ax, df: pd.DataFrame, spec: PlotSpec, theme: Theme,
     independence is drawn as a bracket between two groups; beyond two, each
     pair of groups is tested on its own and corrected for multiplicity.
     """
-    counts, groups, outcomes, problem = extract_contingency(df, spec)
+    counts, groups, outcomes, problem = extract_contingency(
+        df, spec, info.warnings)
     if problem or counts is None or not len(groups) or not outcomes:
         info.warnings.append(problem or tr("Aucune donnée"))
         return _no_data(ax)
@@ -1665,11 +1681,17 @@ def draw_contingency(ax, df: pd.DataFrame, spec: PlotSpec, theme: Theme,
     info.groups = list(groups)
     info.stat_groups = {}
     info.descriptives = st.describe_contingency(counts, groups, outcomes)
-    info.contingency = st.contingency_effects(counts)
+    # before the rows of a group add up: -1 and 5 are no count of 4
+    cells = _cells(df, count_columns(df, spec)).to_numpy(dtype=float)
+    cells = cells[np.isfinite(cells)]
+    sound = bool((cells >= 0).all() and (cells == np.round(cells)).all())
+    info.contingency = st.contingency_effects(counts) if sound else []
     positions = dict(zip(groups, x))
     heights = dict(zip(groups, tops))
     if spec.stats_enabled:
-        result = st.contingency(counts, spec.contingency_test)
+        # what is no count is told so by the test
+        result = st.contingency(counts if sound else counts + 0.5,
+                                spec.contingency_test)
         if result["warning"]:
             info.warnings.append(result["warning"])
         if np.isfinite(result["p"]):
@@ -1679,7 +1701,7 @@ def draw_contingency(ax, df: pd.DataFrame, spec: PlotSpec, theme: Theme,
                     groups[0], groups[1], result["stat"], result["p"],
                     result["p"], result["test"], int(totals[0]),
                     int(totals[1]))]
-            else:
+            elif not _too_many_pairs(len(groups), spec, info):
                 info.comparisons = st.contingency_pairs(
                     counts, groups, spec.contingency_test,
                     spec.stats_correction, spec.stats_mode,
@@ -2842,6 +2864,48 @@ def draw_into(ax, spec: PlotSpec, df: pd.DataFrame,
     return info
 
 
+#: Beyond, the names, the bars and the colours are unreadable, and a table of
+#: ten thousand genes kept the window frozen for minutes.
+MOST_GROUPS = 300
+
+#: Beyond this many comparisons the redrawing would take seconds each time.
+MOST_PAIRS = 1500
+
+#: These have rows by the thousand, or do not draw one thing per group.
+_OF_MANY = ("heatmap", "volcano", "roc", "bland_altman")
+
+
+def _names_drawn(df: pd.DataFrame, spec: PlotSpec) -> int:
+    """How many groups, or series, the plot would have."""
+    if spec.plot_type in _OF_MANY:
+        return 0
+    if spec.group not in df.columns:
+        return len(df) if spec.is_contingency and count_columns(df, spec) \
+            else 0
+    return int(df[spec.group].nunique())
+
+
+def _too_many_pairs(count: int, spec: PlotSpec, info: RenderInfo) -> bool:
+    """Whether comparing `count` groups two by two is out of reach."""
+    pairs = count * (count - 1) // 2
+    if pairs <= MOST_PAIRS:
+        return False
+    if spec.is_survival:                  # always two by two
+        info.warnings.append(tr(
+            "{groups} courbes font {pairs} comparaisons deux à deux : elles "
+            "ne sont pas calculées. Le test global l'est.").format(
+                groups=count, pairs=pairs))
+        return True
+    if spec.stats_mode == "vs_control":
+        return False
+    info.warnings.append(tr(
+        "{groups} groupes font {pairs} comparaisons deux à deux : elles ne "
+        "sont pas calculées. Comparez chaque groupe au contrôle (section "
+        "Statistiques), ou gardez moins de groupes.").format(
+            groups=count, pairs=pairs))
+    return True
+
+
 def _draw_into(ax, spec: PlotSpec, df: pd.DataFrame, info: RenderInfo,
                theme: Theme) -> RenderInfo:
     if df is None or df.empty:
@@ -2881,6 +2945,18 @@ def _draw_into(ax, spec: PlotSpec, df: pd.DataFrame, info: RenderInfo,
         message = tr("Ce graphique montre des mesures, et la table n'a que "
                      "des moyennes déjà calculées : seules les barres "
                      "peuvent les tracer.")
+        info.warnings.append(message)
+        _no_data(ax, message)
+        return info
+
+    count = _names_drawn(df, spec)
+    if count > MOST_GROUPS:
+        message = tr(
+            "{count} groupes : aucune figure ne peut les montrer, et la "
+            "fenêtre se figerait. Pour un test par ligne (gènes, protéines), "
+            "choisissez « Volcan » ; pour les voir ensemble, « Carte de "
+            "chaleur ». Sinon, vérifiez la colonne de « Grouper par »."
+            ).format(count=count)
         info.warnings.append(message)
         _no_data(ax, message)
         return info
@@ -3043,6 +3119,8 @@ def recommend(spec: PlotSpec, groups: dict, two_factor: bool) -> dict:
 def _run_statistics(ax, groups, positions, tops, spec: PlotSpec, theme: Theme,
                     df: pd.DataFrame, info: RenderInfo):
     """Compare the groups and draw the brackets, or explain why it cannot."""
+    if _too_many_pairs(len(groups), spec, info):
+        return
     test = spec.stats_test
     if not spec.uses_summary:
         info.diagnostics = recall(st.assumption_checks, groups)
@@ -3391,6 +3469,15 @@ def forget_default_colors(spec: PlotSpec, labels: list[str]):
         or str(color).lower() != usual[labels.index(name)].lower()}
 
 
+def unmeasured(ax) -> list[str]:
+    """The axes ("x", "y") whose ticks were placed one by one, under names.
+    Nothing lies between two groups; and a limit of a million there would
+    draw five million small ticks, the window frozen meanwhile."""
+    return [name for name in "xy"
+            if isinstance(getattr(ax, f"{name}axis").get_major_locator(),
+                          mpl.ticker.FixedLocator)]
+
+
 def _finish_axes(ax, spec: PlotSpec, theme: Theme, info: RenderInfo):
     if spec.title:
         ax.set_title(spec.title)
@@ -3421,6 +3508,8 @@ def _finish_axes(ax, spec: PlotSpec, theme: Theme, info: RenderInfo):
         ax.set_ylim(bottom=spec.ymin, top=spec.ymax)
     if spec.minor_ticks:
         ax.minorticks_on()
+        for name in unmeasured(ax):
+            getattr(ax, f"set_{name}ticks")([], minor=True)
     ax.grid(spec.grid_x, axis="x")
     ax.grid(spec.grid_y, axis="y")
     if spec.despine:

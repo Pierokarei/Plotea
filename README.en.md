@@ -723,8 +723,8 @@ dataset) and the test that checks Plotea computes it correctly.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # quick run, no window: 1952 tests, ~2 min
-pytest                      # 2374 tests, about 8 minutes
+pytest -m "not gui"         # quick run, no window: 1982 tests, ~2 min
+pytest                      # 2424 tests, about 8 minutes
 pytest tests/test_anova.py  # a single suite
 pytest -k paired            # a single topic (paired tests)
 ```
@@ -756,6 +756,7 @@ commit, and the CI always runs the whole suite.
 | `test_recommended.py` | recommended test from the declared design; Welch and Brown-Forsythe ANOVA, Games-Howell and Dunnett T3 checked by their identities and by simulation under unequal variances |
 | `test_bland_altman.py` | Bland-Altman: the bias and limits of the 1986 paper recovered |
 | `test_heatmap.py` | heat maps: z-scores, correlation, clustering, colour scales |
+| `test_silent_errors.py` | what went wrong without a word: empty count cells, counts that are not, curves the points do not determine, tables of thousands of groups, saving every type on every example |
 | `test_standard_curve.py` | standard curve assays: 4PL solved by hand, the textbook inverse prediction interval, dilutions, out of range |
 | `test_auc.py` | area under the curve: trapezoids, baseline crossings, Bailer's error, simulated coverage |
 | `test_cox.py` | Cox regression: published output of R (`survival`, `cox.zph`), Therneau's example solved by hand, simulated coverage and false alarms, forest plot |

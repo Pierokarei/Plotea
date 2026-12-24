@@ -752,8 +752,8 @@ publié) et le test qui vérifie que Plotea la calcule correctement.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # série rapide, sans fenêtre : 1952 tests, ~2 min
-pytest                      # 2374 tests, environ 8 minutes
+pytest -m "not gui"         # série rapide, sans fenêtre : 1982 tests, ~2 min
+pytest                      # 2424 tests, environ 8 minutes
 pytest tests/test_anova.py  # une seule suite
 pytest -k paired            # un seul sujet (les tests appariés)
 ```
@@ -785,6 +785,7 @@ avant chaque commit, et la CI lance toujours la suite complète.
 | `test_recommended.py` | test recommandé d'après le plan déclaré ; ANOVA de Welch et de Brown-Forsythe, Games-Howell et Dunnett T3 vérifiés par leurs identités et par simulation sous variances inégales |
 | `test_bland_altman.py` | Bland-Altman : biais et limites de l'article de 1986 retrouvés |
 | `test_heatmap.py` | cartes de chaleur : scores z, corrélation, regroupement, échelles |
+| `test_silent_errors.py` | ce qui se trompait sans le dire : case d'effectif vide, faux effectifs, courbe que les points ne déterminent pas, tables de milliers de groupes, enregistrement de chaque type sur chaque exemple |
 | `test_standard_curve.py` | dosage sur gamme étalon : 4PL résolu à la main, intervalle de prédiction inverse classique, dilutions, hors gamme |
 | `test_auc.py` | aire sous la courbe : trapèzes, croisements de la ligne de base, erreur de Bailer, couverture simulée |
 | `test_cox.py` | régression de Cox : sorties publiées de R (`survival`, `cox.zph`), exemple de Therneau résolu à la main, couverture et fausses alertes simulées, graphique en forêt |

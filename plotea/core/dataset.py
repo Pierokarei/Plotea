@@ -247,7 +247,6 @@ def aggregate(df: pd.DataFrame, group: str, value: str,
     out = g.agg(["count", "mean", "std", "median"]).reset_index()
     out = out.rename(columns={"count": "n", "mean": "Moyenne",
                               "std": "SD", "median": "Médiane"})
-    out["SD"] = out["SD"].fillna(0.0)
     out["SEM"] = out["SD"] / np.sqrt(out["n"].clip(lower=1))
     out["IC95"] = out["n"].map(t975) * out["SEM"]
     out["Erreur"] = out[error if error in out.columns else "SEM"]

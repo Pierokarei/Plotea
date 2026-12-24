@@ -16,6 +16,7 @@ import pandas as pd
 from scipy import stats as sps
 
 from ..i18n import tr
+from . import guards
 
 #: The tests of `goodness`, for two categories and for more.
 TESTS = ("Test binomial exact", "Khi² d'ajustement")
@@ -62,7 +63,8 @@ def looks_counted(values) -> bool:
     """Whole numbers that do not add up to a hundred, as percentages do."""
     values = np.asarray(pd.to_numeric(values, errors="coerce"), dtype=float)
     values = values[np.isfinite(values)]
-    return values.size > 1 and _whole_numbers(values) and values.sum() != 100
+    return bool(values.size > 1 and _whole_numbers(values)
+                and values.sum() != 100)
 
 
 def extract(df: pd.DataFrame, spec) -> tuple[Whole | None, str, list]:
@@ -85,14 +87,15 @@ def extract(df: pd.DataFrame, spec) -> tuple[Whole | None, str, list]:
         if (table < 0).any(axis=None):
             return None, tr("Parties d'un tout : une valeur est négative, et "
                             "ne peut pas être une part."), notes
-        table = table.dropna(how="all").fillna(0.0)
-        sums = table.groupby(names.loc[table.index], sort=False).sum()
+        sums, said = guards.counted(table, names)
         empty = [c for c in columns if not sums[c].sum() > 0]
         if empty:
             return None, tr("Parties d'un tout : le total de « {name} » est "
                             "nul.").format(name=empty[0]), notes
+        notes += said
         counted = spec.parts_counts
-        if counted and not _whole_numbers(sums.to_numpy()):
+        cells = table.to_numpy(dtype=float)
+        if counted and not _whole_numbers(cells[np.isfinite(cells)]):
             counted = False
             notes.append(tr("Des effectifs sont des nombres entiers : ni "
                             "intervalle ni test sur ces valeurs."))

@@ -598,6 +598,8 @@ def _finish_axes(w: _Writer):
             w.add(f"ax.set_{axis}lim({', '.join(given)})")
     if spec.minor_ticks:
         w.add("ax.minorticks_on()")
+        for name in plotting.unmeasured(w.axes[0]):
+            w.add(f"ax.set_{name}ticks([], minor=True)")
     for axis in "xy":
         if getattr(spec, "grid_" + axis):
             w.add(f'ax.grid(True, axis="{axis}")')
@@ -1393,7 +1395,9 @@ def _fits(w: _Writer) -> list[str]:
     w.part(tr("Ajustement : {name}").format(name=tr(model.label)))
     w.say(tr("Moindres carrés sur chaque réplicat. Le calcul part de valeurs "
              "proches de la solution de Plotea, arrondies."))
-    starts = {name: [float(f"{v:.3g}") for v in found.popt]
+    # where the points settle nothing, elsewhere is where it would end
+    starts = {name: [float(v if found.loose else f"{v:.3g}")
+                     for v in found.popt]
               for name, found in info.fits.items()}
     w.add(_wrapped("PARAMETERS", [str(p) for p in model.params]),
           _wrapped("START", starts))
@@ -1428,8 +1432,9 @@ def _fits(w: _Writer) -> list[str]:
           '        results[parameter, name] = fits[name]["params"][i]',
           '        results["SE " + parameter, name] = fits[name]["se"][i]')
     for name, found in info.fits.items():
-        w.expect("R2", name, value=found.r2, within=1e-6)
-        for parameter in model.params:
+        w.expect("R2", name, value=found.r2,
+                 within=1e-3 if found.loose else 1e-6)
+        for parameter in () if found.loose else model.params:
             value, se = found.params[parameter], found.stderr[parameter]
             slack = 1e-3 * se if np.isfinite(se) else math.inf
             w.expect(parameter, name, value=value,
@@ -1871,7 +1876,7 @@ def _forest(w: _Writer):
 def _contingency(w: _Writer):
     spec, info = w.spec, w.info
     counts, groups, outcomes, _ = plotting.extract_contingency(w.df, spec)
-    columns = [c for c in spec.y if c in w.df.columns]
+    columns = plotting.count_columns(w.df, spec)
     if columns:
         w.say(tr("Une ligne par groupe, une colonne d'effectifs par issue."))
         w.add(_wrapped("outcomes", columns),

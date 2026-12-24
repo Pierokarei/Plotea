@@ -132,6 +132,14 @@ def _table_text(df: pd.DataFrame, tell=None) -> bytes:
     return content
 
 
+def _ordinary(value):
+    """A setting numpy gave, as JSON writes it: a single True of numpy's
+    among the settings made the whole project impossible to save."""
+    if isinstance(value, np.generic):
+        return value.item()
+    raise TypeError(f"{type(value).__name__}: {value!r}")
+
+
 @dataclass
 class Project:
     name: str = "Projet sans titre"
@@ -284,8 +292,8 @@ class Project:
             done += rows
             progress(done, total)
         with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
-            zf.writestr("project.json", json.dumps(meta, indent=2,
-                                                   ensure_ascii=False))
+            zf.writestr("project.json", json.dumps(
+                meta, indent=2, ensure_ascii=False, default=_ordinary))
             for entry, ds in zip(meta["datasets"], self.datasets):
                 text = _table_text(ds.df, tell if progress else None)
                 zf.writestr(entry["file"], text,

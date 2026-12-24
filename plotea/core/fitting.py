@@ -405,6 +405,8 @@ class FitResult:
     note: str = ""               # a fit that ran, but is to be read with care
     #: the usual size of each parameter, in the units of the table
     sizes: tuple = ()
+    #: the parameters the points do not settle
+    loose: list = field(default_factory=list)
 
     def summary_lines(self) -> list[str]:
         lines = [self.equation] if self.equation else []
@@ -571,6 +573,32 @@ def _solve_near_one(model: Model, x, y, weight: str):
     return model.named(popt, pcov)
 
 
+#: Beyond this many times its value, the error of a parameter says that the
+#: points do not determine it.
+LOOSE = 10.0
+
+
+def _undetermined(model: Model, x, y, popt, sizes, w, rmse) -> np.ndarray:
+    """Which parameters the points do not settle: their error, worked out on
+    the curve itself, is many times their value and their usual size. The
+    curve goes from one plateau to the other between two doses, or never
+    reaches one, and quite other values draw it as well."""
+    scale = np.maximum(np.abs(popt), sizes)
+    root = np.sqrt(w)[:, None]
+    slopes = root * _jacobian(model.func, x, popt, sizes) * scale
+    if not np.isfinite(slopes).all():
+        return np.zeros(len(popt), dtype=bool)
+    # each on its own footing: an EC50 next to nothing moves the curve so
+    # much that the others would pass for rounding errors
+    pull = np.maximum(np.linalg.norm(slopes, axis=0), 1e-300)
+    _, strength, ways = np.linalg.svd(slopes / pull, full_matrices=False)
+    strength = np.maximum(strength, 1e-9)
+    # points without any scatter do not settle what does not move the curve
+    noise = max(rmse, 1e-6 * float(np.sqrt(np.mean(w * y ** 2))))
+    error = noise * np.sqrt(((ways.T / strength) ** 2).sum(axis=1)) / pull
+    return error > LOOSE
+
+
 def fit(x, y, model_name: str, n_points: int = 200,
         extrapolate: bool = False, weight: str = "none"
         ) -> FitResult | None:
@@ -670,6 +698,18 @@ def fit(x, y, model_name: str, n_points: int = 200,
             extra["p (pente)"] = float(2 * sps.t.sf(abs(popt[0] / perr[0]),
                                                     dof))
     note = _said(left_out)
+    adrift = _undetermined(model, x, y, popt, sizes, w, rmse)
+    loose = [name for name, lost in zip(model.params, adrift) if lost]
+    if loose:
+        # the optimiser gives no error at all to what changes nothing
+        stderr = {name: float("inf") if name in loose
+                  and error <= LOOSE * abs(params[name]) else error
+                  for name, error in stderr.items()}
+        note = " ".join(filter(None, (note, tr(
+            "Ajustement ambigu : ces points ne déterminent pas {names}. "
+            "D'autres valeurs donneraient presque la même courbe ; celles "
+            "affichées ne sont pas à publier.").format(
+                names=", ".join(tr(name) for name in loose)))))
     if "S" in params and not 1.01 * S_LOW < params["S"] < 0.99 * S_HIGH:
         note = tr("Asymétrie S en limite de recherche : ces points ne la "
                   "déterminent pas. Un modèle 4PL suffit sans doute, et les "
@@ -679,7 +719,8 @@ def fit(x, y, model_name: str, n_points: int = 200,
                      int(x.size), equation, xf, yf, ci_low, ci_high, extra,
                      popt=tuple(float(v) for v in popt), pcov=pcov, dof=dof,
                      x_range=(float(x.min()), float(x.max())), weight=weight,
-                     note=note, sizes=tuple(float(v) for v in sizes))
+                     note=note, sizes=tuple(float(v) for v in sizes),
+                     loose=loose)
 
 
 # --------------------------------------------------------------------------

@@ -20,12 +20,14 @@ from .plotspec import PlotSpec
 
 
 def _measured(spec: PlotSpec) -> list[str]:
-    """The columns read as numbers; one that also names things is not."""
-    names = {spec.group, spec.subgroup, spec.stats_pair_by,
-             spec.interp_label, spec.auc_subject,
-             spec.volcano_subject}
+    """The columns read as numbers; one that also names things is not -
+    unless only another type of plot, or an option left aside, says so."""
+    names = {spec.interp_label, spec.auc_subject, spec.volcano_subject,
+             spec.stats_pair_by} - {spec.x, *spec.y}
+    names |= {spec.group, spec.subgroup}
     read = [spec.x, *spec.y, *spec.error_cols, spec.summary_err,
-            spec.summary_low, spec.summary_n, spec.parts_expected, spec.interp_factor]
+            spec.summary_low, spec.summary_n, spec.parts_expected,
+            spec.interp_factor]
     return [c for c in dict.fromkeys(read) if c and c not in names]
 
 
@@ -58,6 +60,33 @@ def usable(spec: PlotSpec, df: pd.DataFrame, warnings: list
             "côté : {names}").format(count=count, names=", ".join(
                 tr("« {name} »").format(name=n) for n in changed)))
     return spec, df
+
+
+def counted(cells: pd.DataFrame, names: pd.Series
+            ) -> tuple[pd.DataFrame, list[str]]:
+    """The amounts of each name, its rows added up, and what to say of the
+    empty cells: a count that is missing is not a count of zero, and the
+    test made with that zero is as wrong as the figure."""
+    sums = cells.groupby(names, sort=False).sum(min_count=1)
+    absent = [str(n) for n in sums.index[sums.isna().all(axis=1)]]
+    sums = sums.dropna(how="all")
+    said = []
+    empty = [tr("« {column} » de {name}").format(column=column, name=name)
+             for name, row in sums.iterrows() for column in sums.columns
+             if np.isnan(row[column])]
+    if empty:
+        said.append(tr(
+            "Case(s) vide(s) comptée(s) comme zéro : {cells}. Écrivez 0 si "
+            "c'en est un, sinon le résultat est faux.").format(
+                cells=_some(empty)))
+    if absent:
+        said.append(tr("Sans aucune valeur, laissé(s) de côté : {names}"
+                       ).format(names=_some(absent)))
+    return sums.fillna(0.0), said
+
+
+def _some(names: list[str], most: int = 4) -> str:
+    return ", ".join(names[:most]) + ("..." if len(names) > most else "")
 
 
 def scale_problem(ax, spec: PlotSpec) -> list[str]:

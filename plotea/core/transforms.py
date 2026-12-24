@@ -161,7 +161,7 @@ def aggregate_replicates(df: pd.DataFrame,
         grouped = _as_float(df[col]).groupby(df[p.group], sort=False)
         stats = grouped.agg(["count", "mean", "std"])
         stats.columns = [f"{col} n", f"{col} moyenne", f"{col} SD"]
-        stats[f"{col} SD"] = stats[f"{col} SD"].fillna(0.0)
+        # a single value has no SD: left empty, not zero
         stats[f"{col} SEM"] = stats[f"{col} SD"] / np.sqrt(
             stats[f"{col} n"].clip(lower=1))
         frames.append(stats)
