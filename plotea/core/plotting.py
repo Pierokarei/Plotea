@@ -16,6 +16,7 @@ import pandas as pd
 from ..i18n import tr
 from . import (
     auc,
+    design,
     diagnostics,
     fitting,
     guards,
@@ -69,6 +70,8 @@ class RenderInfo:
     diagnostics: dict = field(default_factory=dict)     # never deciding
     mixed: dict = field(default_factory=dict)       # subjects, repeated...
     estimates: list = field(default_factory=list)   # the model's means
+    nested: dict = field(default_factory=dict)      # label -> {subject: v}
+    nesting: dict = field(default_factory=dict)     # the nested model
     subjects: int = 0            # before-after: subjects drawn as lines
     agreement: list = field(default_factory=list)   # Bland-Altman rows
     bland_altman: dict = field(default_factory=dict)
@@ -197,11 +200,13 @@ def _reach(item, kind: str) -> tuple[float, float]:
     return st.error_value(item, kind)
 
 
-def _peak(item, high: float, spec: PlotSpec) -> float:
+def _peak(item, high: float, spec: PlotSpec, subjects=None) -> float:
     """The highest thing drawn over a bar, for the brackets to clear."""
     top = _centre(item) + (high if np.isfinite(high) else 0.0)
     if isinstance(item, Summary) or not spec.show_points:
         return top
+    if subjects:
+        item = np.concatenate(list(subjects.values()))
     return max(top, float(item.max()))
 
 
@@ -274,6 +279,50 @@ def extract_cells(df: pd.DataFrame, spec: PlotSpec) -> dict | None:
                 sub[spec.stats_pair_by], _num(sub[spec.y[0]]))
             for (a, b), sub in df.groupby([spec.group, spec.subgroup],
                                           sort=False)}
+
+
+def extract_subjects(df: pd.DataFrame, spec: PlotSpec) -> dict:
+    """Several measures of each subject: {group: {subject: its measures}},
+    the group being "category / subgroup" with two factors. A measure that
+    names no subject belongs to none, and is left out."""
+    key = spec.stats_pair_by
+    if key not in df.columns:
+        return {}
+
+    def split(part, column):
+        table = pd.DataFrame({"s": part[key], "v": _num(part[column])})
+        table = table.dropna()
+        return {name: v.to_numpy() for name, v in table["v"].groupby(
+            table["s"].astype(str), sort=False)}
+
+    if spec.group in df.columns and spec.y:
+        two = bool(spec.subgroup) and spec.plot_type == "bar"
+        factors = [spec.group, spec.subgroup] if two else spec.group
+        found = {CELL_SEP.join(map(str, name)) if two else str(name):
+                 split(part, spec.y[0])
+                 for name, part in df.groupby(factors, sort=False)}
+    else:
+        found = {str(c): split(df, c) for c in spec.y if c in df.columns}
+    return {name: subjects for name, subjects in found.items() if subjects}
+
+
+def _units(subjects: dict) -> np.ndarray:
+    """One value per subject, the mean of its measures."""
+    return np.array([v.mean() for v in subjects.values()])
+
+
+def _nest(df: pd.DataFrame, spec: PlotSpec, info: RenderInfo) -> dict:
+    """The measures by subject, and what is worth saying of them."""
+    info.nested = extract_subjects(df, spec)
+    values = [c for c in (spec.y[:1] if spec.group else spec.y)
+              if c in df.columns]
+    lost = sum(int(np.isfinite(_num(df[c])[df[spec.stats_pair_by].isna()]
+                               ).sum()) for c in values)
+    if lost:
+        info.warnings.append(tr(
+            "{count} mesure(s) sans nom de sujet, laissée(s) de côté."
+        ).format(count=lost))
+    return info.nested
 
 
 def _warn_of_replicates(df: pd.DataFrame, spec: PlotSpec, info,
@@ -508,10 +557,11 @@ def draw_brackets(ax, comparisons, positions: dict[str, float],
 # Plot types
 # --------------------------------------------------------------------------
 def _draw_points_overlay(ax, values, center, color, spec, theme, rng,
-                         sizes, horizontal=False, info=None):
+                         sizes, horizontal=False, info=None,
+                         limit=MAX_OVERLAY_POINTS):
     if not spec.show_points or spec.point_style == "none" or values.size == 0:
         return
-    values, trimmed = _subsample(values, MAX_OVERLAY_POINTS)
+    values, trimmed = _subsample(values, limit)
     if trimmed and info is not None:
         message = tr("Nuage limité à {count} points par groupe pour "
                      "l'affichage ; les statistiques utilisent tout.").format(
@@ -533,6 +583,36 @@ def _draw_points_overlay(ax, values, center, color, spec, theme, rng,
                    rasterized=raster)
 
 
+#: Side of a subject's measures, and of its mean, against that of a point;
+#: how far a measure strays from the middle of its strip, in strips; how
+#: much paler it is than a point.
+MEASURE_SIZE, SUBJECT_SIZE = 0.7, 1.5
+STRAY, PALE = 0.32, 0.6
+
+
+def _draw_subjects(ax, subjects: dict, center, width, color, spec, theme, rng,
+                   sizes, horizontal=False, info=None):
+    """The measures of each subject side by side, its mean over them: what
+    was measured and what is compared, told apart at a glance."""
+    if not spec.show_points or spec.point_style == "none" or not subjects:
+        return
+    step = width / len(subjects)
+    close = replace(spec, jitter_width=min(spec.jitter_width, step * STRAY),
+                    point_alpha=spec.point_alpha * PALE, point_edge=False)
+    small = {**sizes, "ps": sizes["ps"] * MEASURE_SIZE ** 2}
+    places = center + (np.arange(len(subjects))
+                       - (len(subjects) - 1) / 2) * step
+    for place, values in zip(places, subjects.values()):
+        _draw_points_overlay(ax, values, place, color, close, theme, rng,
+                             small, horizontal, info,
+                             max(MAX_OVERLAY_POINTS // len(subjects), 20))
+    at = (_units(subjects), places)
+    ax.scatter(*(at if horizontal else at[::-1]),
+               s=sizes["ps"] * SUBJECT_SIZE ** 2, facecolor=color,
+               edgecolor="white", linewidth=theme.spine_width, zorder=7,
+               clip_on=False)
+
+
 def draw_bar(ax, df, spec, theme, info):
     summed = {}
     kind = spec.error_type
@@ -551,6 +631,11 @@ def draw_bar(ax, df, spec, theme, info):
             cats, table = [], {}
     else:
         cats, table = extract_nested(df, spec)
+    if spec.is_nested:
+        _nest(df, spec, info)
+        table = {sub: {cat: _units(info.nested[f"{cat}{CELL_SEP}{sub}"])
+                       for cat in row if f"{cat}{CELL_SEP}{sub}"
+                       in info.nested} for sub, row in table.items()}
     rng = np.random.default_rng(12345)
     sizes = _sizes(spec, theme)
     positions: dict[str, float] = {}
@@ -573,16 +658,20 @@ def draw_bar(ax, df, spec, theme, info):
                 means.append(_centre(vals))
                 errs.append(hi)
                 if isinstance(vals, Summary) or vals.size:
-                    if not isinstance(vals, Summary):
-                        _draw_points_overlay(ax, vals, offs[ci], "#3A3A3A",
-                                             spec, theme, rng, sizes,
-                                             info=info)
                     # each cell is a comparable unit: keep it addressable so
                     # significance brackets can be drawn between two bars
                     key = f"{cat}{CELL_SEP}{sub}"
+                    if key in info.nested:
+                        _draw_subjects(ax, info.nested[key], offs[ci],
+                                       width * 0.86, "#3A3A3A", spec, theme,
+                                       rng, sizes, info=info)
+                    elif not isinstance(vals, Summary):
+                        _draw_points_overlay(ax, vals, offs[ci], "#3A3A3A",
+                                             spec, theme, rng, sizes,
+                                             info=info)
                     cells[key] = vals
                     positions[key] = float(offs[ci])
-                    tops[key] = _peak(vals, hi, spec)
+                    tops[key] = _peak(vals, hi, spec, info.nested.get(key))
             ax.bar(offs, means, width * 0.92, label=sub, color=colors[si],
                    edgecolor="black" if spec.bar_edge else "none",
                    linewidth=theme.spine_width if spec.bar_edge else 0,
@@ -626,7 +715,8 @@ def draw_bar(ax, df, spec, theme, info):
             info.warnings.append(info.anova_message)
         return positions, tops
 
-    groups = summed or extract_groups(df, spec)
+    groups = summed or ({name: _units(v) for name, v in info.nested.items()}
+                        if spec.is_nested else extract_groups(df, spec))
     info.groups = list(groups)
     info.series = list(groups)
     if summed:
@@ -677,12 +767,17 @@ def draw_bar(ax, df, spec, theme, info):
         ax.set_xticklabels(labels)
 
     for i, lab in enumerate(labels):
-        if not summed:
+        if lab in info.nested:
+            _draw_subjects(ax, info.nested[lab], pos[i],
+                           spec.bar_width * 0.86, "#2B2B2B", spec, theme,
+                           rng, sizes, horiz, info)
+        elif not summed:
             _draw_points_overlay(ax, groups[lab], pos[i], "#2B2B2B", spec,
                                  theme, rng, sizes, horizontal=horiz,
                                  info=info)
         positions[lab] = pos[i]
-        tops[lab] = _peak(groups[lab], highs[i], spec)
+        tops[lab] = _peak(groups[lab], highs[i], spec,
+                          info.nested.get(lab))
 
     if spec.connect_means and not horiz:
         ax.plot(pos, means, color="black", lw=theme.linewidth,
@@ -716,11 +811,33 @@ def _style_box(bp, colors, theme, spec):
         fl.set_markeredgewidth(theme.spine_width)
 
 
-def draw_box(ax, df, spec, theme, info):
-    groups = extract_groups(df, spec)
+def _spread_out(df, spec, info) -> dict:
+    """The values a box or a violin shows: every measure. What is compared
+    is the subject, when it was measured several times."""
+    if spec.is_nested:
+        groups = {name: np.concatenate(list(subjects.values()))
+                  for name, subjects in _nest(df, spec, info).items()}
+        info.stat_groups = {name: _units(subjects)
+                            for name, subjects in info.nested.items()}
+    else:
+        groups = info.stat_groups = extract_groups(df, spec)
     info.groups = list(groups)
     info.series = list(groups)
-    info.stat_groups = groups
+    return groups
+
+
+def _overlay(ax, label, values, center, color, spec, theme, rng, sizes, info):
+    """The points over a box or a violin, by subject if there are any."""
+    if label in info.nested:
+        _draw_subjects(ax, info.nested[label], center, spec.box_width * 0.86,
+                       color, spec, theme, rng, sizes, spec.lies_flat, info)
+    else:
+        _draw_points_overlay(ax, values, center, color, spec, theme, rng,
+                             sizes, horizontal=spec.lies_flat, info=info)
+
+
+def draw_box(ax, df, spec, theme, info):
+    groups = _spread_out(df, spec, info)
     labels = list(groups)
     if not labels:
         return _no_data(ax)
@@ -739,9 +856,8 @@ def draw_box(ax, df, spec, theme, info):
 
     positions, tops = {}, {}
     for i, lab in enumerate(labels):
-        _draw_points_overlay(ax, groups[lab], pos[i], colors[i], spec, theme,
-                             rng, sizes, horizontal=spec.lies_flat,
-                             info=info)
+        _overlay(ax, lab, groups[lab], pos[i], colors[i], spec, theme, rng,
+                 sizes, info)
         positions[lab] = pos[i]
         tops[lab] = float(np.max(groups[lab]))
 
@@ -752,16 +868,14 @@ def draw_box(ax, df, spec, theme, info):
         ax.set_xticks(pos)
         ax.set_xticklabels(labels)
     if spec.connect_means and not spec.lies_flat:
-        ax.plot(pos, [float(np.mean(groups[key])) for key in labels],
+        ax.plot(pos, [float(np.mean(info.stat_groups[key]))
+                      for key in labels],
                 color="black", lw=theme.linewidth, zorder=7)
     return positions, tops
 
 
 def draw_violin(ax, df, spec, theme, info):
-    groups = extract_groups(df, spec)
-    info.groups = list(groups)
-    info.series = list(groups)
-    info.stat_groups = groups
+    groups = _spread_out(df, spec, info)
     labels = list(groups)
     if not labels:
         return _no_data(ax)
@@ -821,9 +935,8 @@ def draw_violin(ax, df, spec, theme, info):
     positions, tops = {}, {}
     for i, lab in enumerate(labels):
         if inner == "points" or spec.show_points:
-            _draw_points_overlay(ax, groups[lab], pos[i], colors[i], spec,
-                                 theme, rng, sizes,
-                                 horizontal=spec.lies_flat, info=info)
+            _overlay(ax, lab, groups[lab], pos[i], colors[i], spec, theme,
+                     rng, sizes, info)
         positions[lab] = pos[i]
         tops[lab] = float(np.max(groups[lab]))
 
@@ -2492,8 +2605,10 @@ def missing_columns(spec: PlotSpec, df: pd.DataFrame) -> tuple[list, list]:
         extra += [c for c in (spec.summary_err, spec.summary_n) if c]
     if spec.plot_type == "survival" and spec.event_col:
         extra.append(spec.event_col)
-    if spec.stats_pair_by and (spec.stats_enabled
-                               or spec.plot_type == "paired"):
+    if spec.is_nested:
+        drawn.append(spec.stats_pair_by)
+    elif spec.stats_pair_by and (spec.stats_enabled
+                                 or spec.plot_type == "paired"):
         extra.append(spec.stats_pair_by)
     if spec.interpolate and spec.is_xy:
         extra += [c for c in (spec.interp_label, spec.interp_factor) if c]
@@ -2595,6 +2710,9 @@ def _draw_into(ax, spec: PlotSpec, df: pd.DataFrame, info: RenderInfo,
         groups = info.stat_groups or extract_groups(df, spec)
         info.groups = list(groups)
         info.descriptives = recall(st.describe, groups)
+        if info.nested:
+            info.descriptives = [_with_measures(row, info.nested[
+                row["Groupe"]]) for row in info.descriptives]
         # Flagging outliers is descriptive, not inferential: it does not wait
         # for the comparisons to be switched on, and it never drops a point.
         info.outliers = recall(st.outliers, groups)
@@ -2614,6 +2732,16 @@ def _draw_into(ax, spec: PlotSpec, df: pd.DataFrame, info: RenderInfo,
                 fontweight="bold" if data.get("bold") else "normal",
                 fontstyle="italic" if data.get("italic") else "normal")
     return info
+
+
+def _with_measures(row: dict, subjects: dict) -> dict:
+    """n counts the subjects; how many measures they gave comes beside."""
+    out = {}
+    for key, value in row.items():
+        out[key] = value
+        if key == "n":
+            out["Mesures"] = int(sum(v.size for v in subjects.values()))
+    return out
 
 
 def _values_footer() -> str:
@@ -2655,10 +2783,17 @@ def recommend(spec: PlotSpec, groups: dict, two_factor: bool) -> dict:
             "Laissez-vous guider par « Quelle analyse choisir ? », dans la "
             "section Statistiques, ou choisissez-le vous-même ; l'onglet "
             "ANOVA 2 facteurs donne l'effet de chaque facteur."))
+    if design == "nested":
+        return advice("nested", tr("Test recommandé : modèle imbriqué"), tr(
+            "Chaque sujet a donné plusieurs mesures. Elles se ressemblent, "
+            "et ne valent pas autant de sujets : le modèle imbriqué compare "
+            "les groupes d'après la variation d'un sujet à l'autre, tout en "
+            "tenant compte du nombre de mesures de chacun."))
     if design not in ("independent", "paired"):
         return advice(None, tr("Précisez le plan expérimental"), tr(
-            "Les groupes sont-ils indépendants, ou s'agit-il des mêmes "
-            "sujets mesurés plusieurs fois ? Indiquez-le dans « Plan "
+            "Les groupes sont-ils indépendants, s'agit-il des mêmes sujets "
+            "dans chaque groupe, ou chaque sujet a-t-il donné plusieurs "
+            "mesures (cellules, puits) ? Indiquez-le dans « Plan "
             "expérimental », section Statistiques : le test en dépend."))
     if design == "paired" and spec.uses_summary:
         return advice(None, tr("Test impossible à partir de résumés"), tr(
@@ -2705,6 +2840,23 @@ def _run_statistics(ax, groups, positions, tops, spec: PlotSpec, theme: Theme,
             "ou de Welch) et Dunnett se calculent.").format(
                 test=tr(STATS_TEST.label(test))))
         return
+    crossed = info.stat_pairs is not None
+    if spec.says_nested and not spec.uses_summary and not spec.is_nested:
+        info.warnings.append(tr(
+            "Plusieurs mesures par sujet : choisissez la colonne qui nomme "
+            "les sujets, dans la section Statistiques. Sans elle, chaque "
+            "mesure compterait pour un sujet."))
+        return
+    if test == "nested" and (crossed or not spec.is_nested):
+        info.warnings.append(tr(
+            "Le modèle imbriqué compare les groupes d'un seul facteur, en "
+            "barres, en boîtes ou en violons. Avec deux facteurs, gardez « "
+            "Plusieurs mesures par sujet » dans « Plan expérimental » et "
+            "choisissez un autre test : chaque sujet y compte par la "
+            "moyenne de ses mesures."))
+        return
+    if test not in st.PAIRED_TESTS and not spec.uses_summary:
+        _warn_of_the_unit(df, spec, info, crossed)
     if test == "auto":
         info.recommendation = recommend(spec, groups,
                                         info.stat_pairs is not None)
@@ -2725,6 +2877,9 @@ def _run_statistics(ax, groups, positions, tops, spec: PlotSpec, theme: Theme,
                 "facteurs."))
             return
 
+    if test == "nested":
+        _run_nested(ax, groups, positions, tops, spec, theme, info)
+        return
     if test == "mixed":
         _run_mixed(ax, groups, positions, tops, spec, theme, df, info)
         return
@@ -2784,6 +2939,84 @@ def _run_statistics(ax, groups, positions, tops, spec: PlotSpec, theme: Theme,
             tr("Aucun sujet mesuré dans les deux groupes : appariement "
             "impossible avec cette colonne."))
     draw_brackets(ax, comps, positions, tops, spec, theme)
+
+
+def _warn_of_the_unit(df: pd.DataFrame, spec: PlotSpec, info: RenderInfo,
+                      crossed: bool):
+    """Cells counted as mice are the commonest way to a false discovery."""
+    if spec.is_nested:
+        seen: dict = {}
+        for label, subjects in info.nested.items():
+            for name in subjects:
+                seen.setdefault(name, []).append(label)
+        twice = [name for name, labels in seen.items() if len(labels) > 1]
+        if twice:
+            info.warnings.append(tr(
+                "Des noms de sujets reviennent d'un groupe à l'autre "
+                "({names}) : ils sont comptés comme des sujets différents. "
+                "Si ce sont les mêmes, choisissez « Mêmes sujets (apparié) » "
+                "dans « Plan expérimental ».").format(
+                    names=", ".join(twice[:3])
+                    + (", ..." if len(twice) > 3 else "")))
+        return
+    name, most = design.repeats(df, spec, crossed)
+    if most > 1:
+        info.warnings.append(tr(
+            "« {name} » : jusqu'à {count} mesures d'un même sujet dans un "
+            "groupe, comptées ici comme autant de sujets ; les p sont trop "
+            "petits. Choisissez « Plusieurs mesures par sujet » dans « Plan "
+            "expérimental ».").format(name=name, count=most))
+
+
+#: Why the nested model could not be fitted, in words.
+_NOT_NESTED = {
+    "groups": "Modèle imbriqué : deux groupes au minimum sont nécessaires.",
+    "alone": "Modèle imbriqué : il faut au moins deux sujets par groupe. Les "
+             "mesures d'un seul sujet, si nombreuses soient-elles, ne "
+             "disent rien des autres.",
+    "single": "Modèle imbriqué : chaque sujet n'a qu'une mesure. Choisissez "
+              "« Groupes indépendants » dans « Plan expérimental ».",
+    "copies": "Modèle imbriqué : les mesures de chaque sujet sont "
+              "identiques. Ce sont des copies, pas des mesures répétées.",
+    "estimate": "Modèle imbriqué : trop peu de sujets, ou des nombres de "
+                "mesures trop inégaux, pour ce calcul. Choisissez un autre "
+                "test : chaque sujet y comptera par la moyenne de ses "
+                "mesures.",
+}
+
+
+def _run_nested(ax, groups, positions, tops, spec, theme, info):
+    """Groups of subjects measured several times each."""
+    found = recall(mixed.nested, info.nested)
+    if found["problem"]:
+        info.warnings.append(tr(_NOT_NESTED[found["problem"]]))
+        return
+    test = found["effects"][0][1]
+    info.anova_title = "Modèle imbriqué"
+    info.anova = mixed_rows(found, spec)
+    info.anova_message = tr(
+        "{subjects} sujets, {observations} mesures ; {share:.0f} % de la "
+        "variance vient des sujets").format(
+            subjects=found["subjects"], observations=found["observations"],
+            share=100 * found["share"])
+    info.omnibus = ("Modèle imbriqué", float(test["F"]), test["p"])
+    info.nesting = {key: found[key] for key in (
+        "subjects", "observations", "share", "measures")}
+    info.estimates = [{
+        "Groupe": row["name"], "n": row["n"], "Mesures": count,
+        "Moyenne observée": row["observed"],
+        "Moyenne du modèle": row["mean"], "Erreur type": row["se"],
+        "IC 95 % bas": row["low"], "IC 95 % haut": row["high"]}
+        for row, count in zip(mixed.means(found), found["measures"])]
+    pairs = ([(spec.stats_control, g) for g in groups
+              if g != spec.stats_control]
+             if spec.stats_mode == "vs_control"
+             and spec.stats_control in groups
+             else list(itertools.combinations(groups, 2)))
+    info.comparisons = st.mixed_pairs(
+        found, {name: name for name in groups}, groups, pairs,
+        spec.stats_correction, "nested")
+    draw_brackets(ax, info.comparisons, positions, tops, spec, theme)
 
 
 def _suggest_mixed(paired: dict, info: RenderInfo):

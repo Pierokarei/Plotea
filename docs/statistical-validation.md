@@ -150,6 +150,22 @@ out: that is what keeps the result equal to the ANOVA.
 | One measurement in five lost: about 5 % false alarms | simulation | `test_mixed.py::test_false_alarms_stay_at_five_percent` |
 | Keeping the incomplete subjects avoids a bias that dropping them makes | simulation | `test_mixed.py::test_keeping_the_incomplete_subjects_avoids_a_bias` |
 
+## Nested model (several measurements per subject)
+
+The group as a fixed effect, the subject as a random one within its group;
+REML, tests and standard errors by Kenward and Roger. The variance between
+subjects is kept at zero or above, as Prism does by default: left free, it can
+become negative, and the subject measured most would end up weighing alone for
+its group.
+
+| What is checked | How | Test |
+|---|---|---|
+| Mosquito wings of Sokal and Rohlf (*Biometry*): F = 1.741 between cages, 146.88 between females | published data | `test_nested.py::test_the_published_example_of_sokal_and_rohlf` |
+| As many measurements per subject: the t test and ANOVA of the subjects' means | identity | `test_nested.py::test_as_many_measures_each_gives_the_test_of_the_means` |
+| Unequal numbers of measurements: same variances, likelihood and p as the general mixed model | independent computation | `test_nested.py::test_it_is_the_general_mixed_model` |
+| Subjects that do not differ: zero variance, the likeliest by the textbook formula | independent computation | `test_nested.py::test_subjects_that_do_not_differ` |
+| About 5 % false alarms, against more than 30 % when each cell counts as a mouse | simulation | `test_nested.py::test_false_alarms_are_as_rare_as_promised` |
+
 ## Outliers
 
 Iterative Grubbs test (α = 0.05); flagged values are never removed.
@@ -362,6 +378,9 @@ in one step; the version it replaces is kept.
   the conditions are equally correlated with one another; the
   Greenhouse-Geisser p-value, computed with the missing measurements, is
   given for the overall effect, but the pairs do not take it into account.
+- The nested model assumes the same variance between subjects, and between
+  measurements, in every group. When subjects hardly differ it is cautious:
+  fewer than 5 % false alarms, and a little less power.
 - The tests do not replace checking an experimental design: Plotea computes
   what it is asked on the data it is given.
 

@@ -244,10 +244,39 @@ def _colors(w: _Writer, names: list[str]):
     w.add(_wrapped("COLORS", dict(zip(names, colors))))
 
 
+def _subjects(w: _Writer):
+    """`nest`: {group: {subject: its measures}}; `groups`: their means."""
+    spec, subject = w.spec, w.spec.stats_pair_by
+    w.say(tr("Chaque sujet a donné plusieurs mesures : c'est lui qui compte, "
+             "par leur moyenne, et non chaque mesure."))
+    w.labels.add(subject)
+    if spec.group in w.df.columns:
+        w.labels.add(spec.group)
+        two = spec.plot_type == "bar" and spec.subgroup
+        factors = [spec.group, spec.subgroup] if two else spec.group
+        w.add(f"nest = {{name: measures_of(part[{subject!r}], "
+              f"part[{spec.y[0]!r}])",
+              f"        for name, part in data.groupby({factors!r}, "
+              "sort=False)}")
+    else:
+        columns = [c for c in spec.y if c in w.df.columns]
+        w.add(_wrapped("columns", columns),
+              f"nest = {{name: measures_of(data[{subject!r}], data[name])",
+              "        for name in columns}")
+    w.add("nest = {name: found for name, found in nest.items() if found}")
+
+
+_MEANS = ("{name: np.array([values.mean() for values in found.values()])",
+          "for name, found in nest.items()}")
+
+
 def _groups(w: _Writer):
     """`groups`: the values of each group."""
     spec = w.spec
-    if spec.group in w.df.columns:
+    if spec.is_nested:
+        _subjects(w)
+        w.add(f"groups = {_MEANS[0]}", f"          {_MEANS[1]}")
+    elif spec.group in w.df.columns:
         w.labels.add(spec.group)
         w.add(f"groups = values_by(data, {spec.group!r}, {spec.y[0]!r})")
     else:
@@ -370,6 +399,9 @@ def _statistics(w: _Writer, crossed: bool = False) -> bool:
     if test == "mixed":
         _mixed(w, crossed)
         return True
+    if test == "nested":
+        _nested(w)
+        return True
     if test in st.PAIRED_TESTS:
         _paired(w)
     _pairs(w, crossed)
@@ -473,6 +505,16 @@ def _global_test(w: _Writer, test: str):
     _expect_global(w)
 
 
+def _nested(w: _Writer):
+    """The nested model, on the measures of every subject."""
+    w.borrow("mixed", "nested", "compare")
+    w.say(tr("Modèle imbriqué : le sujet est un effet aléatoire dans son "
+             "groupe ; variances par REML, tests de Kenward-Roger. Les "
+             "fonctions sont celles de Plotea, recopiées plus haut."))
+    w.add("model = nested(nest)", "names = {name: name for name in nest}")
+    _model_results(w, False)
+
+
 def _mixed(w: _Writer, crossed: bool):
     """The mixed model: its engine is long, and copied whole."""
     spec, info = w.spec, w.info
@@ -495,6 +537,11 @@ def _mixed(w: _Writer, crossed: bool):
         _paired(w)
         w.add("model = one_factor(paired)",
               "names = {name: name for name in paired}")
+    _model_results(w, crossed)
+
+
+def _model_results(w: _Writer, crossed: bool):
+    info = w.info
     w.add('for source, test in model["effects"]:',
           '    results["F", source] = test["F"]',
           '    results["p", source] = test["p"]')
@@ -661,6 +708,46 @@ def _dots(w: _Writer, values: str, place: str, color: str,
           "clip_on=False)")
 
 
+def _dots_by_subject(w: _Writer, subjects: str, place: str, width: str,
+                     color: str, indent: str = "    ",
+                     horizontal: bool = False):
+    """The measures of each subject side by side, its mean over them."""
+    spec, theme = w.spec, w.theme
+    if not spec.show_points or spec.point_style == "none":
+        return
+    if any(v.size > max(plotting.MAX_OVERLAY_POINTS // len(found), 20)
+           for found in w.info.nested.values() for v in found.values()):
+        w.notes.append(tr("tous les points sont tracés, quand Plotea en "
+                          "limite le nombre à {count} par groupe").format(
+                              count=plotting.MAX_OVERLAY_POINTS))
+    stray = (f"min({_lit(spec.jitter_width)}, "
+             f"{_lit(plotting.STRAY)} * step)")
+    w.add(f"{indent}step = {width} / len({subjects})",
+          f"{indent}for k, values in enumerate({subjects}.values()):",
+          f"{indent}    at = {place} + (k - (len({subjects}) - 1) / 2) * step")
+    pad = indent + "    "
+    if spec.point_style == "aligned":
+        w.add(f"{pad}beside = np.full(values.size, at)")
+    elif spec.point_style == "swarm":
+        w.borrow("plotting", "_beeswarm")
+        w.add(f"{pad}beside = _beeswarm(values, at, 2 * {stray}, 0)")
+    else:
+        w.add(f"{pad}stray = {stray}",
+              f"{pad}beside = at + rng.uniform(-stray, stray, values.size)")
+    small, large = ("values, beside", "values.mean(), at") if horizontal \
+        else ("beside, values", "at, values.mean()")
+    size = w.sizes["ps"]
+    w.add(f"{pad}ax.scatter({small}, "
+          f"s={_lit(size * plotting.MEASURE_SIZE ** 2)}, facecolor={color},",
+          f'{pad}           edgecolor="none", '
+          f"alpha={_lit(spec.point_alpha * plotting.PALE)}, zorder=6, "
+          "clip_on=False)",
+          f"{pad}ax.scatter({large}, "
+          f"s={_lit(size * plotting.SUBJECT_SIZE ** 2)}, facecolor={color},",
+          f'{pad}           edgecolor="white", '
+          f"linewidth={_lit(theme.spine_width)}, zorder=7, clip_on=False)")
+
+
 def _error_line(w: _Writer, place: str, mean: str, indent: str = "    ",
                 horizontal: bool = False, low: str = "low"):
     axis = "xerr" if horizontal else "yerr"
@@ -723,10 +810,17 @@ def _simple_bar(w: _Writer):
     else:
         w.add("    high = 0.0")
     w.add("    positions[name], tops[name] = i, values.mean() + high")
-    if spec.show_points and spec.point_style != "none" or spec.show_points:
+    if spec.show_points and spec.is_nested:
+        w.add("    tops[name] = max(tops[name], "
+              "*map(np.max, nest[name].values()))")
+    elif spec.show_points:
         w.add("    tops[name] = max(tops[name], values.max())")
     _start_rng(w)
-    if spec.show_points and spec.point_style != "none":
+    if spec.show_points and spec.point_style != "none" and spec.is_nested:
+        w.add("for i, subjects in enumerate(nest.values()):")
+        _dots_by_subject(w, "subjects", "i", _lit(spec.bar_width * 0.86),
+                         "'#2B2B2B'", horizontal=horiz)
+    elif spec.show_points and spec.point_style != "none":
         w.add("for i, values in enumerate(groups.values()):")
         _dots(w, "values", "i", "'#2B2B2B'", horizontal=horiz)
     _names_axis(w, horizontal=horiz)
@@ -744,8 +838,12 @@ def _cells(w: _Writer):
     """`cells` by pair of levels, `groups` by the name of the bar."""
     spec = w.spec
     w.labels |= {spec.group, spec.subgroup}
-    w.add(f"cells = values_by(data, {[spec.group, spec.subgroup]!r}, "
-          f"{spec.y[0]!r})")
+    if spec.is_nested:
+        _subjects(w)
+        w.add(f"cells = {_MEANS[0]}", f"         {_MEANS[1]}")
+    else:
+        w.add(f"cells = values_by(data, {[spec.group, spec.subgroup]!r}, "
+              f"{spec.y[0]!r})")
     w.say(tr("Les barres dans l'ordre du dessin : par sous-groupe, puis par "
              "groupe."))
     w.add(f"categories = list(data[{spec.group!r}].dropna().unique())",
@@ -818,6 +916,13 @@ def _grouped_bar(w: _Writer):
             w.add(f"{pad}high = 0.0")
         w.add(f"{pad}positions[name] = place",
               f"{pad}tops[name] = values.mean() + high")
+        if spec.is_nested and spec.show_points:
+            w.add(f"{pad}subjects = nest[cat, sub]",
+                  f"{pad}tops[name] = max(tops[name], "
+                  "*map(np.max, subjects.values()))")
+            _dots_by_subject(w, "subjects", "place", "width * 0.86",
+                             "'#3A3A3A'", pad)
+            return
         if spec.show_points:
             w.add(f"{pad}tops[name] = max(tops[name], values.max())")
         _dots(w, "values", "place", "'#3A3A3A'", pad)
@@ -913,24 +1018,37 @@ def _summary_bar(w: _Writer):
 def _box(w: _Writer):
     spec, theme = w.spec, w.theme
     _groups(w)
+    shown = "groups"
+    if spec.is_nested:
+        shown = "shown"
+        w.say(tr("Les boîtes et les violons montrent toutes les mesures."))
+        w.add("shown = {name: np.concatenate(list(found.values()))",
+              "         for name, found in nest.items()}")
     _describe(w)
     w.wants_brackets = _statistics(w)
     _start_figure(w)
     _colors(w, w.info.groups)
     if spec.plot_type == "violin":
-        _violins(w)
+        _violins(w, shown)
     else:
-        _boxes(w)
+        _boxes(w, shown)
     if spec.show_points or spec.violin_inner == "points" \
             and spec.plot_type == "violin":
         _start_rng(w)
-        w.add("for i, (name, values) in enumerate(groups.items()):")
-        _dots(w, "values", "i", "COLORS[name]", horizontal=spec.lies_flat)
+        if spec.is_nested:
+            w.add("for i, (name, subjects) in enumerate(nest.items()):")
+            _dots_by_subject(w, "subjects", "i",
+                             _lit(spec.box_width * 0.86), "COLORS[name]",
+                             horizontal=spec.lies_flat)
+        else:
+            w.add("for i, (name, values) in enumerate(groups.items()):")
+            _dots(w, "values", "i", "COLORS[name]",
+                  horizontal=spec.lies_flat)
         if spec.point_style == "none" or not spec.show_points:
             w.lines.pop()
     _names_axis(w, horizontal=spec.lies_flat)
     w.add("positions = {name: i for i, name in enumerate(groups)}",
-          "tops = {name: values.max() for name, values in groups.items()}")
+          f"tops = {{name: values.max() for name, values in {shown}.items()}}")
     if spec.plot_type == "box" and spec.connect_means \
             and not spec.lies_flat:
         w.add("ax.plot(range(len(groups)), "
@@ -939,12 +1057,12 @@ def _box(w: _Writer):
     _finish_figure(w)
 
 
-def _boxes(w: _Writer):
+def _boxes(w: _Writer, shown: str):
     spec, theme = w.spec, w.theme
     thin = theme.spine_width
     hatch = _hatch(w)
     way = "horizontal" if spec.lies_flat else "vertical"
-    w.add("for i, (name, values) in enumerate(groups.items()):",
+    w.add(f"for i, (name, values) in enumerate({shown}.items()):",
           "    line = COLORS[name]",
           f"    box = ax.boxplot([values], positions=[i], "
           f"widths={spec.box_width}, patch_artist=True,",
@@ -968,13 +1086,13 @@ def _boxes(w: _Writer):
                for line in w.lines]
 
 
-def _violins(w: _Writer):
+def _violins(w: _Writer, shown: str):
     spec, theme = w.spec, w.theme
     thin, inner = theme.spine_width, spec.violin_inner
     way = "horizontal" if spec.lies_flat else "vertical"
     side = {"left": "low", "right": "high"}.get(spec.violin_side, "both")
     smooth = f", bw_method={spec.violin_bw}" if spec.violin_bw else ""
-    w.add("for i, (name, values) in enumerate(groups.items()):",
+    w.add(f"for i, (name, values) in enumerate({shown}.items()):",
           f"    shape = ax.violinplot([values], positions=[i], "
           f"widths={spec.box_width},",
           f'                          showextrema=False, side="{side}",',

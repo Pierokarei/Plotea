@@ -107,26 +107,97 @@ class _Blocks:
                                                     vg[j]))
                     big_q[i, j] += np.einsum("smi,smn,snj->ij", gvx[i], vi,
                                              gvx[j])
-        score = 0.5 * (quad - trace
-                       - np.einsum("ij,kji->k", phi, big_p))
-        info = np.zeros((q, q))
-        for i in range(q):
-            for j in range(q):
-                info[i, j] = 0.5 * (
-                    traces[i, j] - 2 * np.trace(phi @ big_q[i, j])
-                    + np.trace(phi @ big_p[i] @ phi @ big_p[j]))
-        out.update(P=big_p, Q=big_q, score=score, info=info)
+        out.update(_information(phi, big_p, big_q, trace, traces, quad))
         return out
 
 
-def _climb(blocks: _Blocks, theta: np.ndarray):
+class _Nested:
+    """Several measures of each subject, every subject in one group.
+
+    All that they say of the model is in the mean of each subject, in how
+    many measures it stands on, and in the scatter around these means. The
+    model is that of `_Blocks` to the last digit, without its matrices: a
+    thousand cells per animal would make them a thousand by a thousand."""
+
+    count = 2
+
+    def __init__(self, means, x, sizes, within: float):
+        self.means, self.x, self.sizes = means, x, sizes
+        self.within, self.spare = within, float(np.sum(sizes - 1))
+        self.n, self.p = int(np.sum(sizes)), x.shape[1]
+
+    def solve(self, theta, derivatives=True) -> dict | None:
+        """The model for these variances, or None if they are impossible."""
+        between, noise = theta
+        v = between + noise / self.sizes          # variance of each mean
+        if noise <= 0 or np.any(v <= 0):
+            return None
+        x, p = self.x, self.p
+        a = x.T @ (x / v[:, None])
+        try:
+            phi = np.linalg.inv(a)
+        except np.linalg.LinAlgError:
+            return None
+        with np.errstate(all="ignore"):       # variances out of all bounds
+            sign, logdet_a = np.linalg.slogdet(a)
+        if not (sign > 0 and np.isfinite(logdet_a)):
+            return None
+        beta = phi @ (x.T @ (self.means / v))
+        left = self.means - x @ beta
+        out = {"beta": beta, "phi": phi, "loglik": -0.5 * (
+            float(np.sum(np.log(self.sizes * v))) + self.spare * np.log(noise)
+            + logdet_a + float(np.sum(left ** 2 / v)) + self.within / noise
+            + (self.n - p) * np.log(2 * np.pi))}
+        if not derivatives:
+            return out
+        slopes = (np.ones(len(v)), 1 / self.sizes)     # of v, by variance
+        big_p = np.zeros((2, p, p))
+        big_q = np.zeros((2, 2, p, p))
+        trace, traces, quad = np.zeros(2), np.zeros((2, 2)), np.zeros(2)
+        for i, gi in enumerate(slopes):
+            trace[i] = np.sum(gi / v)
+            quad[i] = np.sum(left ** 2 * gi / v ** 2)
+            big_p[i] = -x.T @ (x * (gi / v ** 2)[:, None])
+            for j, gj in enumerate(slopes):
+                traces[i, j] = np.sum(gi * gj / v ** 2)
+                big_q[i, j] = x.T @ (x * (gi * gj / v ** 3)[:, None])
+        trace[1] += self.spare / noise
+        traces[1, 1] += self.spare / noise ** 2
+        quad[1] += self.within / noise ** 2
+        out.update(_information(phi, big_p, big_q, trace, traces, quad))
+        return out
+
+
+def _information(phi, big_p, big_q, trace, traces, quad) -> dict:
+    """Slope and curvature of the restricted likelihood, by variance."""
+    q = len(trace)
+    score = 0.5 * (quad - trace - np.einsum("ij,kji->k", phi, big_p))
+    info = np.zeros((q, q))
+    for i in range(q):
+        for j in range(q):
+            info[i, j] = 0.5 * (
+                traces[i, j] - 2 * np.trace(phi @ big_q[i, j])
+                + np.trace(phi @ big_p[i] @ phi @ big_p[j]))
+    return {"P": big_p, "Q": big_q, "score": score, "info": info}
+
+
+def _lost(info: np.ndarray) -> bool:
+    """Whether some variances cannot be told apart. One may be a million
+    times another - a balance against what it weighs - without that."""
+    if not np.all(np.isfinite(info)) or not np.all(np.diag(info) > 0):
+        return True
+    scale = np.sqrt(np.diag(info))
+    return bool(np.linalg.cond(info / np.outer(scale, scale)) > 1e12)
+
+
+def _climb(blocks, theta: np.ndarray):
     """Fisher scoring, never leaving the variances that are possible."""
     now = blocks.solve(theta)
     if now is None:
         return None
     last = np.inf
     for _ in range(_STEPS):
-        if np.linalg.cond(now["info"]) > 1e12:
+        if _lost(now["info"]):
             raise NotEstimable
         move = np.linalg.solve(now["info"], now["score"])
         # what is left to gain, in units of likelihood: on to the last
@@ -167,19 +238,34 @@ def fit(y, x, subject, factors=()) -> dict:
         raise NotEstimable                       # nothing varies
     # in units of the scatter, so that no tolerance depends on the unit
     unit = float(np.sqrt(left))
-    blocks = _Blocks(y / unit, x, subject, codes)
+    return _estimate(_Blocks(y / unit, x, subject, codes), unit)
+
+
+def _estimate(blocks, unit: float, floor=None) -> dict:
+    """The variances most likely, and the model they make; the measures
+    were divided by `unit`. With a `floor` - the best variances when the
+    first is held at zero - none may be negative."""
     q, best = blocks.count, None
+    if floor is not None:
+        best = (floor, blocks.solve(floor))
     for share in (0.5, 0.05, 0.95):
         start = np.full(q, share / (q - 1))
         start[-1] = 1 - share
-        found = _climb(blocks, start)
+        try:
+            found = _climb(blocks, start)
+        except NotEstimable:
+            if floor is None:
+                raise
+            continue
+        if found and floor is not None and found[0][0] < 0:
+            continue
         if found and (best is None
                       or found[1]["loglik"] > best[1]["loglik"] + 1e-9):
             best = found
     if best is None:
         raise NotEstimable
     theta, state = best
-    if np.linalg.cond(state["info"]) > 1e12 or theta[-1] <= 1e-10:
+    if _lost(state["info"]) or theta[-1] <= 1e-10:
         raise NotEstimable
     w = np.linalg.inv(state["info"])
     phi, big_p, big_q = state["phi"], state["P"], state["Q"]
@@ -190,7 +276,7 @@ def fit(y, x, subject, factors=()) -> dict:
             "adjusted": (adjusted + adjusted.T) / 2 * unit ** 2,
             "variances": theta * unit ** 2, "W": w,
             "P": big_p, "scale": unit ** 2,
-            "loglik": state["loglik"] - (n - p) * np.log(unit)}
+            "loglik": state["loglik"] - (blocks.n - blocks.p) * np.log(unit)}
 
 
 def kenward_roger(model: dict, contrast) -> dict:
@@ -215,12 +301,13 @@ def kenward_roger(model: dict, contrast) -> dict:
         g = ((rank + 1) * a1 - (rank + 4) * a2) / ((rank + 2) * a2)
         under = 3 * rank + 2 * (1 - g)
         c1, c2, c3 = g / under, (rank - g) / under, (rank + 2 - g) / under
-        mean = 1 / (1 - a2 / rank)
-        spread = (2 / rank) * (1 + c1 * b) / ((1 - c2 * b) ** 2
-                                              * (1 - c3 * b))
-        rho = spread / (2 * mean ** 2)
-        ddf = 4 + (rank + 2) / (rank * rho - 1)
-        scale = ddf / (mean * (ddf - 2))
+        with np.errstate(all="ignore"):       # undefined for some designs
+            mean = 1 / (1 - a2 / rank)
+            spread = (2 / rank) * (1 + c1 * b) / ((1 - c2 * b) ** 2
+                                                  * (1 - c3 * b))
+            rho = spread / (2 * mean ** 2)
+            ddf = 4 + (rank + 2) / (rank * rho - 1)
+            scale = ddf / (mean * (ddf - 2))
     if not (np.isfinite(ddf) and np.isfinite(scale) and np.isfinite(wald)
             and ddf > 0 and scale > 0 and wald >= 0):
         return {"F": float("nan"), "df": rank, "ddf": float("nan"),
@@ -391,6 +478,74 @@ def one_factor(paired: dict) -> dict:
             "sizes": [len(cells[c]) for c in names],
             "observed": [float(np.mean(list(cells[c].values())))
                          for c in names]}
+
+
+def _pooled(means, x, sizes, within: float) -> float:
+    """The variance of the measures if subjects did not differ."""
+    root = np.sqrt(sizes)
+    beta, *_ = np.linalg.lstsq(x * root[:, None], means * root, rcond=None)
+    left = within + float(np.sum(sizes * (means - x @ beta) ** 2))
+    return left / float(np.sum(sizes) - x.shape[1])
+
+
+def nested(groups: dict) -> dict:
+    """Several measures of each subject: {group: {subject: measures}}.
+
+    What was treated is the subject: ten cells of one mouse say more of that
+    mouse, not of ten mice. The subject is a random effect within its group,
+    and a name found in two groups is two subjects.
+
+    Its variance is zero at the least, as in Prism and R: left free, it could
+    fall below, until the subject measured most weighed alone for its group.
+    """
+    held = {}
+    for name, subjects in groups.items():
+        kept = {s: np.asarray(v, dtype=float) for s, v in subjects.items()}
+        kept = {s: v[np.isfinite(v)] for s, v in kept.items()}
+        kept = {s: v for s, v in kept.items() if v.size}
+        if kept:
+            held[name] = kept
+    names = list(held)
+    if len(names) < 2:
+        return {"problem": "groups"}
+    if any(len(subjects) < 2 for subjects in held.values()):
+        return {"problem": "alone"}
+    of = [(i, v) for i, name in enumerate(names) for v in held[name].values()]
+    sizes = np.array([v.size for _, v in of], dtype=float)
+    if sizes.max() < 2:
+        return {"problem": "single"}
+    lines = np.column_stack([np.ones(len(names)), _sum_coding(len(names))])
+    x = lines[[i for i, _ in of]]
+    means = np.array([v.mean() for _, v in of])
+    within = float(sum(np.sum((v - v.mean()) ** 2) for _, v in of))
+    count = int(sizes.sum())
+    size = max(float(np.mean(means ** 2)), 1e-300)
+    if within <= 1e-20 * count * size:        # copies, not measures
+        return {"problem": "copies"}
+    unit = float(np.sqrt(_pooled(means, x, sizes, within)))
+    try:
+        model = _estimate(
+            _Nested(means / unit, x, sizes, within / unit ** 2), unit,
+            np.array([0.0, _pooled(means / unit, x, sizes,
+                                   within / unit ** 2)]))
+    except (NotEstimable, np.linalg.LinAlgError):
+        return {"problem": "estimate"}
+    test = kenward_roger(model, np.eye(len(names))[1:])
+    if not np.isfinite(test["p"]):
+        return {"problem": "estimate"}
+    between, noise = (float(v) for v in model["variances"])
+    return {"problem": "", "model": model, "names": names, "lines": lines,
+            "effects": [("Groupes", test)],
+            "variances": [("Entre sujets d'un groupe", between),
+                          ("Entre mesures d'un sujet", noise)],
+            "subjects": len(of), "observations": count,
+            "share": between / (between + noise),
+            "sizes": [len(held[name]) for name in names],
+            "measures": [int(sum(v.size for v in held[name].values()))
+                         for name in names],
+            "observed": [float(np.mean([v.mean() for v in
+                                        held[name].values()]))
+                         for name in names]}
 
 
 def repeated_factor(cells: dict) -> str:

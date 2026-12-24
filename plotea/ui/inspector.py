@@ -25,6 +25,7 @@ from PyQt6.QtWidgets import (
 )
 
 from ..core import enums, fitting, plotting
+from ..core.design import subject_among
 from ..core.plotspec import PLOT_TYPES, PlotSpec
 from ..core.plotting import BREAKABLE
 from ..core.stats import PAIRED_TESTS
@@ -1004,10 +1005,15 @@ class Inspector(QWidget):
         self.btn_design.clicked.connect(self.designAsked)
         sec.add_widget(self.btn_design)
         # what the recommended test is chosen from: said, not guessed
-        self.cmb_design = self._bind(QComboBox(), "design")
+        self.cmb_design = QComboBox()
+        self.cmb_test = QComboBox()
+        for combo in (self.cmb_design, self.cmb_test):
+            # before the change is read, so that both are one step to undo
+            combo.currentIndexChanged.connect(self._offer_subjects)
+        self._bind(self.cmb_design, "design")
         self.fill(self.cmb_design, enums.DESIGN)
         sec.add_row(tr("Plan expérimental"), self.cmb_design)
-        self.cmb_test = self._bind(QComboBox(), "stats_test")
+        self._bind(self.cmb_test, "stats_test")
         self.fill(self.cmb_test, enums.STATS_TEST)
         sec.add_row(tr("Test"), self.cmb_test)
         self.cmb_posthoc = self._bind(QComboBox(), "posthoc")
@@ -1024,10 +1030,7 @@ class Inspector(QWidget):
         sec.add_row(tr("Contrôle"), self.cmb_control)
         self.cmb_pair = self._bind(QComboBox(), "stats_pair_by")
         self.r_pair = sec.add_row(tr("Appariement"), self.cmb_pair)
-        self.hint_pair = hint(
-            tr("Colonne identifiant le sujet mesuré plusieurs fois. "
-            "Obligatoire en format long pour un test apparié ; en format "
-            "large, la ligne du tableau sert d'appariement."))
+        self.hint_pair = hint("")
         sec.add_widget(self.hint_pair)
         self.cmb_repeated = self._bind(QComboBox(), "repeated_factor")
         self.fill(self.cmb_repeated, enums.REPEATED)
@@ -1048,10 +1051,23 @@ class Inspector(QWidget):
             tr("Le test recommandé se déduit du plan expérimental déclaré, "
             "jamais d'un test de normalité : Welch pour des groupes "
             "indépendants, t apparié pour deux conditions sur les mêmes "
-            "sujets. Les tests non paramétriques se choisissent "
+            "sujets, modèle imbriqué pour plusieurs mesures par sujet. "
+            "Les tests non paramétriques se choisissent "
             "explicitement. Dunnett exige un groupe contrôle ; l'ANOVA à "
             "mesures répétées, le modèle mixte et Friedman exigent une "
             "colonne d'appariement.")))
+
+    def _offer_subjects(self, *_):
+        """Subjects are to be named: the column that says so is proposed."""
+        if self._loading or self.cmb_pair.currentText() or "nested" not in (
+                self.cmb_design.currentData(), self.cmb_test.currentData()):
+            return
+        found = subject_among(self.cmb_pair.itemText(i)
+                              for i in range(self.cmb_pair.count()))
+        if found:
+            self.cmb_pair.blockSignals(True)
+            self.cmb_pair.setCurrentText(found)
+            self.cmb_pair.blockSignals(False)
 
     def set_group_labels(self, labels: list[str]):
         """Feed the control-group combo after each render."""
@@ -1189,8 +1205,10 @@ class Inspector(QWidget):
                 (self.cmb_design, cat),
                 (self.cmb_repeated, cat and self.spec.stats_test == "mixed"
                  and t == "bar" and bool(self.spec.subgroup)),
-                (self.cmb_posthoc, cat and self.spec.stats_test in (
-                    "auto", "welch_anova"))):
+                (self.cmb_posthoc, cat and (
+                    self.spec.stats_test == "welch_anova"
+                    or self.spec.stats_test == "auto"
+                    and not self.spec.says_nested))):
             widget.setVisible(shown)
             label = self.sec_stats.form.labelForField(widget)
             if label is not None:
@@ -1237,12 +1255,23 @@ class Inspector(QWidget):
         # a before-after or Bland-Altman plot needs the subject column to
         # match its measurements, whatever the test
         is_paired = ((self.spec.stats_test in PAIRED_TESTS and not ct)
+                     or self.spec.says_nested
                      or t in ("paired", "bland_altman"))
         for widget in (self.r_pair, self.hint_pair):
             widget.setVisible(is_paired)
             label = self.sec_stats.form.labelForField(widget)
             if label is not None:
                 label.setVisible(is_paired)
+        nested = self.spec.says_nested
+        self.sec_stats.form.labelForField(self.r_pair).setText(
+            tr("Sujets") if nested else tr("Appariement"))
+        self.hint_pair.setText(tr(
+            "Colonne qui nomme le sujet de chaque mesure : souris, patient, "
+            "culture. L'effectif est le nombre de sujets, pas de mesures.")
+            if nested else tr(
+            "Colonne identifiant le sujet mesuré plusieurs fois. "
+            "Obligatoire en format long pour un test apparié ; en format "
+            "large, la ligne du tableau sert d'appariement."))
         self.spn_w.setEnabled(self.spec.span == "custom")
         self.spn_h.setEnabled(self.spec.span == "custom")
         flat = self.spec.lies_flat

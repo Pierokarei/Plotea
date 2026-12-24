@@ -47,6 +47,13 @@ def per_subject(subjects, column):
     return table.groupby("s", sort=False)["v"].mean().to_dict()
 
 
+def measures_of(subjects, column):
+    """{subject: all its measures}; one that names no subject is left out."""
+    table = pd.DataFrame({"s": subjects, "v": numbers(column)}).dropna()
+    return {name: values.to_numpy()
+            for name, values in table.groupby("s", sort=False)["v"]}
+
+
 def matched(paired, a, b):
     """The subjects measured in both conditions: two aligned arrays."""
     both = [(paired[a][s], paired[b][s]) for s in paired[a] if s in paired[b]]

@@ -43,7 +43,7 @@ tout texte d'interface sans traduction.
 | **Types de graphiques** | courbes, nuages de points, histogrammes, boxplots, violin plots, barres avec erreurs (simples et groupées à deux facteurs), **courbes de survie Kaplan-Meier**, **tableaux de contingence** (barres empilées en pourcentages ou en effectifs), **avant/après apparié** (une ligne par sujet), **Bland-Altman** (concordance de deux méthodes de mesure), **cartes de chaleur** (valeurs, scores z, matrice de corrélation, classification hiérarchique), **courbes ROC** (aire sous la courbe de DeLong, seuil optimal, comparaison de marqueurs), **volcan** (un test t par ligne : gènes, protéines) |
 | **Thématiques** | Nature, Science, Cell, PNAS, Minimal, Grayscale - typographie, largeur de colonne et palette conformes aux instructions aux auteurs |
 | **Export** | SVG, PDF, EPS (vectoriels, texte éditable) · PNG, TIFF, JPEG jusqu'à 1200 dpi (600 dpi par défaut) |
-| **Statistiques** | t de Student / Welch / apparié, Mann-Whitney, Wilcoxon, **ANOVA de Welch + Games-Howell ou Dunnett T3**, ANOVA + Tukey, Kruskal-Wallis, **Dunnett vs contrôle**, **ANOVA à mesures répétées** (avec correction de Greenhouse-Geisser), **modèle mixte** quand des mesures manquent (REML, Kenward-Roger, un ou deux facteurs), **Friedman + Dunn** (p exact pour les petits effectifs), **tests t multiples** (un par ligne), **log-rank** sur les courbes de survie, **test exact de Fisher et khi²** (avec ou sans correction de Yates) sur les tableaux de contingence, avec odds ratio, risque relatif et V de Cramér ; corrections Bonferroni / Šidák / Holm / Holm-Šidák / FDR ; **corrélation de Pearson ou de Spearman** avec IC 95 % ; **détection de valeurs aberrantes (Grubbs)** ; barres de significativité automatiques, y compris sur les barres groupées à deux facteurs |
+| **Statistiques** | t de Student / Welch / apparié, Mann-Whitney, Wilcoxon, **ANOVA de Welch + Games-Howell ou Dunnett T3**, ANOVA + Tukey, Kruskal-Wallis, **Dunnett vs contrôle**, **ANOVA à mesures répétées** (avec correction de Greenhouse-Geisser), **modèle mixte** quand des mesures manquent (REML, Kenward-Roger, un ou deux facteurs), **modèle imbriqué** pour plusieurs cellules ou puits par sujet, **Friedman + Dunn** (p exact pour les petits effectifs), **tests t multiples** (un par ligne), **log-rank** sur les courbes de survie, **test exact de Fisher et khi²** (avec ou sans correction de Yates) sur les tableaux de contingence, avec odds ratio, risque relatif et V de Cramér ; corrections Bonferroni / Šidák / Holm / Holm-Šidák / FDR ; **corrélation de Pearson ou de Spearman** avec IC 95 % ; **détection de valeurs aberrantes (Grubbs)** ; barres de significativité automatiques, y compris sur les barres groupées à deux facteurs |
 | **Ajustements** | linéaire, polynomial, exponentiel, logarithmique, puissance, Michaelis-Menten, Hill 4PL et **5PL asymétrique** (dose-réponse), gaussienne, sigmoïde - ajustés sur chaque réplicat comme Prism, avec R², erreurs types et bande de confiance 95 % ; **pondération 1/Y ou 1/Y²** ; **comparaison de courbes** par le test F de Prism (« l'EC50 de A diffère-t-elle de celle de B ? », ou une seule courbe pour toutes les séries) ; **dosage sur gamme étalon** (ELISA, Bradford, qPCR) : concentration des échantillons inconnus avec IC 95 %, réplicats moyennés, facteur de dilution, sans extrapolation hors des étalons ; **aire sous la courbe** (méthode des trapèzes, ligne de base Y = 0, première valeur ou valeur fixée, erreur type de Bailer) avec une aire par sujet et comparaison des groupes en un clic |
 | **Figures composites** | plusieurs graphiques sur une même figure, grille au choix, lettres A/B/C automatiques, axes partageables |
 | **Transformations** | % du contrôle, normalisation 0-100, log10 / ln / log2, score z, soustraction de la ligne de base, rapport à une colonne, moyenne des réplicats |
@@ -301,12 +301,13 @@ Graphique) pose quelques questions : quels facteurs avez-vous étudiés, les
 mêmes sujets se retrouvent-ils d'un niveau à l'autre, la mesure est-elle une
 quantité ou un score ? Plotea propose alors l'analyse, dit pourquoi, et la
 met en place : ANOVA à deux facteurs, à mesures répétées, modèle mixte s'il
-manque des mesures, tests de rangs pour des scores…
+manque des mesures, modèle imbriqué pour plusieurs mesures par sujet, tests de
+rangs pour des scores…
 
 La réponse vient du plan de l'expérience, jamais de l'allure des données. La
 table sert à compter et à prévenir : sujets incomplets, effectifs trop petits,
-puits ou coupes d'un même animal comptés comme plusieurs (leur moyenne est
-alors utilisée, dans une table à part). Tout s'annule avec `Ctrl+Z` (`⌘Z` sur
+puits ou coupes d'un même animal comptés comme plusieurs (c'est l'animal qui
+compte alors). Tout s'annule avec `Ctrl+Z` (`⌘Z` sur
 Mac).
 
 ### Tests appariés
@@ -433,6 +434,25 @@ deux facteurs est répété et l'écrit au-dessus des résultats ; si vos souris
 sont numérotées 1, 2, 3 dans chaque groupe, précisez-le dans **Mêmes sujets
 dans**. Il suppose que les mesures manquent au hasard. Exemple « Suivi
 longitudinal ».
+
+### Plusieurs mesures par sujet (données imbriquées)
+
+Dix cellules d'une même souris ne valent pas dix souris : elles se ressemblent,
+et les compter une à une multiplie les fausses découvertes. Dans **Plan
+expérimental**, choisissez **Plusieurs mesures par sujet**, puis la colonne qui
+nomme les **Sujets** (souris, culture, patient). Plotea compte alors les
+sujets :
+
+- la barre est la moyenne des sujets, les barres d'erreur et n sont les leurs ;
+  sur le graphique, un gros point par sujet, ses mesures en petit derrière ;
+- le test recommandé est le **modèle imbriqué**, qui tient compte du nombre de
+  mesures de chacun ; les autres tests, choisis à la main, comparent les
+  moyennes des sujets, et c'est ainsi que se traitent deux facteurs ;
+- l'onglet des résultats dit quelle part de la variance vient des sujets : si
+  elle est forte, ajoutez des souris plutôt que des cellules.
+
+Si une colonne nomme des sujets mesurés plusieurs fois et que le plan ne le dit
+pas, Plotea prévient. Exemple « Cellules par souris ».
 
 ### Tests t multiples
 
@@ -654,8 +674,8 @@ publié) et le test qui vérifie que Plotea la calcule correctement.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # série rapide, sans fenêtre : 1656 tests, ~2 min
-pytest                      # 2063 tests, environ 8 minutes
+pytest -m "not gui"         # série rapide, sans fenêtre : 1716 tests, ~2 min
+pytest                      # 2126 tests, environ 8 minutes
 pytest tests/test_anova.py  # une seule suite
 pytest -k paired            # un seul sujet (les tests appariés)
 ```
@@ -675,6 +695,7 @@ avant chaque commit, et la CI lance toujours la suite complète.
 | `test_performance.py` | rien n'est calculé ni réécrit deux fois, et la moindre valeur changée l'est toujours ; enregistrement interrompu sans perte |
 | `test_design.py` | choix guidé de l'analyse : chaque plan mène au test attendu et le lance vraiment ; réplicats d'un même sujet, réponses manquantes |
 | `test_mixed.py` | modèle mixte : résultats publiés de R (pbkrtest, nlme), égalité avec l'ANOVA quand rien ne manque, fausses alertes et biais simulés |
+| `test_nested.py` | plusieurs mesures par sujet : exemple publié de Sokal et Rohlf, égalité avec le test t et l'ANOVA des moyennes, fausses alertes simulées, dessin, script et import Prism |
 | `test_ranks.py` | Friedman et Spearman : p exact contre le dénombrement complet et les tables de 1937, corrections de Šidák |
 | `test_multiple.py` | tests t multiples : chaque ligne contre SciPy, fausses découvertes simulées, volcan, 20 000 lignes |
 | `test_fit_weights.py` | 5PL et pondération 1/Y² : équation de Prism, moindres carrés pondérés résolus à la main, couverture des dosages |

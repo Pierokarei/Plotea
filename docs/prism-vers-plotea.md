@@ -22,7 +22,8 @@ que Prism en aurait tiré :
 | Groupé (valeurs, ou moyenne / SD / N) | barres groupées (ligne × colonne) |
 | Survie | courbes de Kaplan-Meier, avec le log-rank |
 | Contingence | barres empilées, test exact de Fisher ou khi² |
-| Parties d'un tout, variables multiples, imbriqué | les données seules, pour l'instant |
+| Imbriqué | barres, avec un point par sous-colonne (le sujet) et ses mesures |
+| Parties d'un tout, variables multiples | les données seules, pour l'instant |
 
 - Les **valeurs exclues** dans Prism (en bleu italique) sont laissées de
   côté, comme Prism le fait, et comptées dans le message de fin d'import.
@@ -71,6 +72,7 @@ affiché.
 | Comparaison à un témoin (Dunnett) | « Dunnett (vs contrôle) », puis **« Contrôle »** |
 | ANOVA à mesures répétées | « ANOVA à mesures répétées » (correction de Greenhouse-Geisser) |
 | Modèle mixte (mesures répétées, valeurs manquantes) | « Modèle mixte (mesures manquantes) », avec la colonne **« Appariement »** ; à deux facteurs, sur des barres avec **« Sous-groupe »**, la liste **« Mêmes sujets dans »** dit quel facteur est répété ; REML et Kenward-Roger, comme Prism 11 |
+| Test t imbriqué, ANOVA imbriquée | **« Plan expérimental »** : « Plusieurs mesures par sujet », puis la colonne **« Sujets »** ; REML et Kenward-Roger, variance entre sujets bornée à zéro, comme Prism par défaut |
 | Friedman + Dunn | « Friedman + Dunn », avec la colonne **« Appariement »** ou en format large ; p exact pour les petits effectifs |
 | ANOVA à deux facteurs | barres avec **« Grouper par »** et **« Sous-groupe »** ; onglet **« ANOVA 2 facteurs »** |
 | Correction des comparaisons multiples | **« Correction »** : Bonferroni, Šidák, Holm, Holm-Šidák, Benjamini-Hochberg (FDR) |
@@ -127,13 +129,14 @@ figure et ses tests, sans Plotea ni Prism.
 
 Pour ne pas le découvrir au milieu d'une analyse :
 
-- les tableaux **Parties d'un tout**, **Variables multiples** et
-  **Imbriqué** sont importés, mais pas encore tracés ;
+- les tableaux **Parties d'un tout** et **Variables multiples** sont
+  importés, mais pas encore tracés ;
 - les tableaux Colonnes ou Groupés saisis avec des **limites haute et
   basse** sont importés, mais pas encore tracés (moyenne / SD, SEM ou CV,
   avec ou sans N, le sont) ;
 - pas de test de **Brown-Forsythe** ;
-- **modèle mixte** : un ou deux facteurs, pas trois ;
+- **modèle mixte** : un ou deux facteurs, pas trois ; **modèle imbriqué** :
+  un seul (à deux facteurs, les moyennes par sujet sont comparées) ;
 - pas de méthode **ROUT** pour les valeurs aberrantes (Grubbs seulement) ;
 - pas de **régression de Cox** ;
 - **tests multiples** : tests t non appariés seulement, ni appariés ni de

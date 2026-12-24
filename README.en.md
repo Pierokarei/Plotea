@@ -38,7 +38,7 @@ any interface text that has no translation.
 | **Plot types** | line, scatter, histogram, box plot, violin plot, bars with error bars (simple, and grouped with two factors), **Kaplan-Meier survival curves**, **contingency tables** (bars stacked in percentages or counts), **paired before-after** (one line per subject), **Bland-Altman** (agreement of two measurement methods), **heat maps** (values, z-scores, correlation matrix, hierarchical clustering), **ROC curves** (DeLong's area under the curve, optimal cut-off, markers compared), **volcano** (one t test per row: genes, proteins) |
 | **Themes** | Nature, Science, Cell, PNAS, Minimal, Grayscale: typography, column width and palette that follow each journal's author guidelines |
 | **Export** | SVG, PDF, EPS (vector, editable text) · PNG, TIFF, JPEG up to 1200 dpi (600 dpi by default) |
-| **Statistics** | Student's / Welch's / paired t-test, Mann-Whitney, Wilcoxon, **Welch ANOVA + Games-Howell or Dunnett T3**, ANOVA + Tukey, Kruskal-Wallis, **Dunnett vs control**, **repeated-measures ANOVA** (with Greenhouse-Geisser correction), **mixed model** when measurements are missing (REML, Kenward-Roger, one or two factors), **Friedman + Dunn** (exact p for small samples), **multiple t tests** (one per row), **log-rank** on survival curves, **Fisher's exact test and chi-square** (with or without Yates' correction) on contingency tables, with odds ratio, relative risk and Cramér's V; Bonferroni / Šidák / Holm / Holm-Šidák / FDR corrections; **Pearson or Spearman correlation** with its 95 % CI; **outlier detection (Grubbs)**; automatic significance bars, including on bars grouped by two factors |
+| **Statistics** | Student's / Welch's / paired t-test, Mann-Whitney, Wilcoxon, **Welch ANOVA + Games-Howell or Dunnett T3**, ANOVA + Tukey, Kruskal-Wallis, **Dunnett vs control**, **repeated-measures ANOVA** (with Greenhouse-Geisser correction), **mixed model** when measurements are missing (REML, Kenward-Roger, one or two factors), **nested model** for several cells or wells per subject, **Friedman + Dunn** (exact p for small samples), **multiple t tests** (one per row), **log-rank** on survival curves, **Fisher's exact test and chi-square** (with or without Yates' correction) on contingency tables, with odds ratio, relative risk and Cramér's V; Bonferroni / Šidák / Holm / Holm-Šidák / FDR corrections; **Pearson or Spearman correlation** with its 95 % CI; **outlier detection (Grubbs)**; automatic significance bars, including on bars grouped by two factors |
 | **Fits** | linear, polynomial, exponential, logarithmic, power, Michaelis-Menten, Hill 4PL and **asymmetric 5PL** (dose-response), Gaussian, sigmoid, fitted to every replicate as Prism does, with R², standard errors and a 95 % confidence band; **1/Y or 1/Y² weighting**; **curve comparison** with Prism's F test ("does A's EC50 differ from B's?", or one curve for all series); **standard curve assays** (ELISA, Bradford, qPCR): concentration of unknown samples with a 95 % CI, replicates averaged, dilution factor, no extrapolation beyond the standards; **area under the curve** (trapezoidal rule, baseline Y = 0, first value or a fixed value, Bailer's standard error) with one area per subject and groups compared in one click |
 | **Composite figures** | several plots on one figure, grid of your choice, automatic A/B/C lettering, shared axes |
 | **Transforms** | percent of control, 0-100 normalization, log10 / ln / log2, z-score, baseline subtraction, ratio to a column, mean of replicates |
@@ -284,12 +284,13 @@ analysis to choose?** button (Statistics section, or Plot menu) asks a few
 questions: which factors did you study, are the same subjects found from one
 level to the next, is the measurement a quantity or a score? Plotea then
 suggests the analysis, says why, and sets it up: two-way ANOVA, repeated
-measures, mixed model when measurements are missing, rank tests for scores…
+measures, mixed model when measurements are missing, nested model for several
+measurements per subject, rank tests for scores…
 
 The answer comes from the design of the experiment, never from the look of the
 data. The table serves to count and to warn: incomplete subjects, groups that
-are too small, wells or sections of one animal counted as several (their mean
-is then used, in a table of its own). Everything can be undone with `Ctrl+Z`
+are too small, wells or sections of one animal counted as several (the animal
+is then what counts). Everything can be undone with `Ctrl+Z`
 (`⌘Z` on a Mac).
 
 ### Paired tests
@@ -408,6 +409,25 @@ Plotea reads from the subjects' names which of the two factors is repeated
 and writes it above the results; if your mice are numbered 1, 2, 3 in every
 group, say so under **Same subjects across**. It assumes that measurements
 are missing at random. Example "Longitudinal follow-up".
+
+### Several measurements per subject (nested data)
+
+Ten cells of one mouse are not worth ten mice: they resemble one another, and
+counting them one by one multiplies false discoveries. Under
+**Experimental design**, choose **Several measurements per subject**, then the
+column naming the **Subjects** (mouse, culture, patient). Plotea then counts
+the subjects:
+
+- the bar is the mean of the subjects, and the error bars and n are theirs; on
+  the plot, one large dot per subject, with its measurements small behind it;
+- the recommended test is the **nested model**, which takes into account how
+  many measurements each one gave; the other tests, chosen by hand, compare
+  the means of the subjects, and this is how two factors are handled;
+- the results tab says how much of the variance comes from the subjects: if it
+  is a large share, add mice rather than cells.
+
+If a column names subjects measured several times and the design does not say
+so, Plotea warns you. Example "Cells per mouse".
 
 ### Multiple t tests
 
@@ -629,8 +649,8 @@ dataset) and the test that checks Plotea computes it correctly.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # quick run, no window: 1656 tests, ~2 min
-pytest                      # 2063 tests, about 8 minutes
+pytest -m "not gui"         # quick run, no window: 1716 tests, ~2 min
+pytest                      # 2126 tests, about 8 minutes
 pytest tests/test_anova.py  # a single suite
 pytest -k paired            # a single topic (paired tests)
 ```
@@ -650,6 +670,7 @@ commit, and the CI always runs the whole suite.
 | `test_performance.py` | nothing is computed or written twice, and the least changed value always is; a save stopped without loss |
 | `test_design.py` | guided choice of an analysis: each design leads to the expected test and really runs it; replicates of one subject, missing answers |
 | `test_mixed.py` | mixed model: published R results (pbkrtest, nlme), equality with the ANOVA when nothing is missing, simulated false alarms and bias |
+| `test_nested.py` | several measurements per subject: published example of Sokal and Rohlf, equality with the t test and ANOVA of the means, simulated false alarms, drawing, script and Prism import |
 | `test_ranks.py` | Friedman and Spearman: exact p against full enumeration and the 1937 tables, Šidák corrections |
 | `test_multiple.py` | multiple t tests: each row against SciPy, simulated false discoveries, volcano, 20,000 rows |
 | `test_fit_weights.py` | 5PL and 1/Y² weighting: Prism's equation, weighted least squares solved by hand, assay coverage |

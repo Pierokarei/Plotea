@@ -21,7 +21,8 @@ a Plotea table, with the plot Prism would have drawn from it:
 | Grouped (values, or mean / SD / N) | grouped bars (row × column) |
 | Survival | Kaplan-Meier curves, with the log-rank |
 | Contingency | stacked bars, Fisher's exact test or chi-square |
-| Parts of whole, multiple variables, nested | the data only, for now |
+| Nested | bars, with one dot per subcolumn (the subject) and its measurements |
+| Parts of whole, multiple variables | the data only, for now |
 
 - **Values excluded** in Prism (blue italics) are left out, as Prism does,
   and counted in the message at the end of the import.
@@ -66,6 +67,7 @@ and **“Export CSV”** take out the table on screen.
 | Comparison with a control (Dunnett) | “Dunnett (vs control)”, then **“Control”** |
 | Repeated-measures ANOVA | “Repeated-measures ANOVA” (Greenhouse-Geisser correction) |
 | Mixed-effects model (repeated measures, missing values) | “Mixed model (missing measurements)”, with the **“Pairing”** column; with two factors, on bars with a **“Subgroup”**, the **“Same subjects across”** list says which factor is repeated; REML and Kenward-Roger, as Prism 11 |
+| Nested t test, nested ANOVA | **“Experimental design”**: “Several measurements per subject”, then the **“Subjects”** column; REML and Kenward-Roger, variance between subjects kept at zero or above, as Prism does by default |
 | Friedman + Dunn | “Friedman + Dunn”, with the **“Pairing”** column or in wide format; exact P value for small samples |
 | Two-way ANOVA | bars with **“Group by”** and **“Subgroup”**; **“Two-way ANOVA”** tab |
 | Multiple comparisons correction | **“Correction”**: Bonferroni, Šidák, Holm, Holm-Šidák, Benjamini-Hochberg (FDR) |
@@ -119,13 +121,14 @@ the code that redoes the figure and its tests, without Plotea or Prism.
 
 So that you do not find out halfway through an analysis:
 
-- **Parts of whole**, **Multiple variables** and **Nested** tables are
-  imported but not plotted yet;
+- **Parts of whole** and **Multiple variables** tables are imported but not
+  plotted yet;
 - Column or Grouped tables entered with **upper and lower limits** are
   imported but not plotted yet (mean / SD, SEM or CV, with or without N,
   are);
 - no **Brown-Forsythe** test;
-- **mixed model**: one or two factors, not three;
+- **mixed model**: one or two factors, not three; **nested model**: a single
+  one (with two factors, the means per subject are compared);
 - no **ROUT** method for outliers (Grubbs only);
 - no **Cox regression**;
 - **multiple tests**: unpaired t tests only, neither paired nor

@@ -154,10 +154,12 @@ def test_wells_of_one_mouse_do_not_count_as_mice():
                        for shift in (-.1, 0, .1)], ignore_index=True)
     ask = Answers(value="V", factor_a="Dose", subject="Souris", same_a=False)
     plan = advise(wells, ask)
-    assert len(plan.table) == 16 and "n = 8" in plan.counts
+    assert plan.table is None and "n = 8" in plan.counts
     a, b = (part["V"].to_numpy() for _, part in df.groupby("Dose"))
-    (pair,) = ran(wells, plan).comparisons
-    assert pair.p == pytest.approx(sps.ttest_ind(a, b, equal_var=False)[1])
+    info = ran(wells, plan)
+    assert info.test_used == "nested"
+    # as many wells each: the t test of the mice, equal variances assumed
+    assert info.comparisons[0].p == pytest.approx(sps.ttest_ind(a, b)[1])
     # with no subject column the danger is said
     blind = advise(wells, Answers(value="V", factor_a="Dose", same_a=False))
     assert blind.table is None and "n = 24" in blind.counts
@@ -369,7 +371,7 @@ def test_a_table_is_created_beside_the_users_own(window, monkeypatch):
     def fill(dialog):
         assert dialog.cmb_subject.currentData() == "Souris"
         dialog.cmb_same["a"].setCurrentIndex(
-            dialog.cmb_same["a"].findData(False))
+            dialog.cmb_same["a"].findData(True))
     accept(monkeypatch, fill)
     window.choose_analysis()
     window._render_now()
@@ -379,7 +381,7 @@ def test_a_table_is_created_beside_the_users_own(window, monkeypatch):
     assert len(window.project.datasets) == tables + 1
     assert len(window.project.get_dataset(spec.dataset).df) == 24
     assert len(ds.df) == 48                       # untouched
-    assert window.canvas.last_info.test_used == "welch_anova"
+    assert window.canvas.last_info.test_used == "rm_anova"
     window.undo()
     assert len(window.project.plots) == plots
     assert len(window.project.datasets) == tables

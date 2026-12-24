@@ -188,7 +188,8 @@ def settings(spec: PlotSpec, info) -> list[tuple[str, str]]:
                   (tr("Test"), test), (tr("Comparaisons"), mode),
                   (tr("Correction"), tr(CORRECTION.label(
                       spec.stats_correction)) if applied else ""),
-                  (tr("Appariement"), spec.stats_pair_by),
+                  (tr("Sujets") if spec.is_nested else tr("Appariement"),
+                   spec.stats_pair_by),
                   (tr("Mêmes sujets dans"), tr(REPEATED.label(
                       spec.repeated_factor)) if info.mixed
                    and spec.subgroup else "")]

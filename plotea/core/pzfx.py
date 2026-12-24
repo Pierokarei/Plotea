@@ -51,7 +51,6 @@ BAR_SUMMARY = {"SDN": "sd", "SD": "sd", "CVN": "sd", "CV": "sd",
 UNPLOTTED = {
     "PartsOfWhole": "parties d'un tout",
     "MultipleVariables": "variables multiples",
-    "Nested": "imbriqué",
 }
 
 
@@ -336,6 +335,19 @@ def _grouped(table: _Table) -> tuple[pd.DataFrame, dict]:
                 **_factors(df, row, group)}
 
 
+def _nested(table: _Table) -> tuple[pd.DataFrame, dict]:
+    """Nested table: a subcolumn is a subject, its rows several measures of
+    that subject. One row per measure, whose subject is named."""
+    group, subject, value = tr("Groupe"), tr("Sujet"), tr("Valeur")
+    records = [(column.title, f"{column.title} {k + 1}", v)
+               for column in table.ys for k in range(len(column.cells))
+               for v in table.values(column, k) if np.isfinite(v)]
+    return pd.DataFrame(records, columns=[group, subject, value]), {
+        "plot_type": "bar", "group": group, "y": [value],
+        "stats_pair_by": subject, "design": "nested",
+        "ylabel": table.title, "xlabel": ""}
+
+
 def _factors(df: pd.DataFrame, row: str, group: str) -> dict:
     """Which of the two factors of a table are factors at all."""
     rows_used = df[row].nunique()
@@ -448,6 +460,8 @@ def _convert(table: _Table) -> tuple[pd.DataFrame, dict, list[str]]:
         df, plot = _column(table)
     elif table.kind == "TwoWay" and not summary:
         df, plot = _grouped(table)
+    elif table.kind == "Nested" and not summary:
+        df, plot = _nested(table)
     elif table.kind in ("OneWay", "TwoWay") and table.y_format in BAR_SUMMARY:
         df, plot = _summary_bars(table)
     else:

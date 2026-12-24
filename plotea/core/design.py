@@ -58,6 +58,7 @@ class Plan:
     table: pd.DataFrame | None = None  # a table to create first
     table_name: str = ""
     incomplete: int = 0             # subjects with a condition missing
+    most: int = 0                   # measures of one subject, when nested
     first: str = "a"                # two factors: the one along X
 
     @property
@@ -83,10 +84,32 @@ def _numbers(df: pd.DataFrame) -> list[str]:
     return out
 
 
-def guess_subject(df: pd.DataFrame) -> str:
+def subject_among(names) -> str:
     """The column naming the subjects, by its title."""
-    found = [c for c in df.columns if _SUBJECT.search(str(c))]
-    return found[0] if found else ""
+    return next((c for c in names if _SUBJECT.search(str(c))), "")
+
+
+def guess_subject(df: pd.DataFrame) -> str:
+    return subject_among(df.columns)
+
+
+def repeats(df: pd.DataFrame, spec, crossed: bool = False) -> tuple[str, int]:
+    """(the column naming the subjects, the most measures one of them has in
+    a single group), or ("", 0) where no column names any."""
+    subject = spec.stats_pair_by or guess_subject(df)
+    long = spec.group in df.columns
+    values = [c for c in (spec.y[:1] if long else spec.y) if c in df.columns]
+    keys = ([spec.group] if long else []) + ([spec.subgroup] if crossed
+                                             else [])
+    if subject not in df.columns or subject in (*keys, *values) \
+            or not values:
+        return "", 0
+    most = 0
+    for column in values:
+        known = pd.to_numeric(df[column], errors="coerce").notna()
+        sizes = df.loc[known].groupby([*keys, subject], sort=False).size()
+        most = max(most, int(sizes.max()) if len(sizes) else 0)
+    return subject, most
 
 
 def shared(df: pd.DataFrame, factor: str, subject: str) -> bool | None:
@@ -286,19 +309,26 @@ def advise(df: pd.DataFrame, ask: Answers, plot_type: str = "") -> Plan:
                 "» à l'autre : ils sont comptés comme des sujets différents, "
                 "comme vous l'avez indiqué.").format(
                     name=named[crossing[0]]))
-    long = _one_value_each(plan, long, keys, named, named_subjects)
+    every = long
+    long = _one_value_each(plan, long, keys, named_subjects, bool(repeated))
     _count(plan, long, keys, levels, named, same, repeated, named_subjects)
     if two:
         _two_factors(plan, long, levels, named, same, repeated, ask)
     else:
         _one_factor(plan, long, levels["a"], named, bool(repeated), ask,
                     plot_type)
+    if plan.most and plan.settings:
+        plan.settings["design"] = "nested"
+        long = every               # each measure is drawn, none is compared
     _layout(plan, df, long, named, ask, two, named_subjects)
     return plan
 
 
-def _one_value_each(plan, long, keys, named, named_subjects):
-    """Several measures of one subject in one condition count for one."""
+def _one_value_each(plan, long, keys, named_subjects, repeated):
+    """Several measures of one subject in one condition count for one.
+
+    Groups of different subjects are compared with all of them at hand: the
+    plot knows whose measure each is. Otherwise a table of means is made."""
     if not named_subjects:
         if not plan.problems:
             plan.notes.append(tr(
@@ -311,6 +341,8 @@ def _one_value_each(plan, long, keys, named, named_subjects):
     most = int(cells.size().max())
     if most < 2:
         return long
+    if not repeated:
+        plan.most = most
     plan.reasons.append(tr(
         "Jusqu'à {count} mesures d'un même sujet dans une même condition : "
         "leur moyenne est utilisée, car un sujet mesuré plusieurs fois ne "
@@ -318,7 +350,8 @@ def _one_value_each(plan, long, keys, named, named_subjects):
     means = cells.mean().reset_index()
     first = long.drop_duplicates([*keys, "who"]).reset_index(drop=True)
     first["v"] = means["v"].to_numpy()
-    plan.table = first
+    if repeated:
+        plan.table = first
     return first
 
 
@@ -347,7 +380,12 @@ def _count(plan, long, keys, levels, named, same, repeated, named_subjects):
             parts.append(tr("{count} sujet(s) incomplet(s)").format(
                 count=plan.incomplete))
     plan.counts = " ; ".join(parts)
-    if low < 2:
+    if low < 2 and plan.most:
+        plan.problems.append(tr(
+            "Une condition n'a qu'un seul sujet : ses mesures, si "
+            "nombreuses soient-elles, ne disent rien des autres sujets, et "
+            "aucun test ne peut conclure."))
+    elif low < 2:
         plan.problems.append(tr(
             "Une condition n'a qu'une seule mesure : aucun test ne peut "
             "estimer sa dispersion. Si la table contient des moyennes déjà "
@@ -376,7 +414,15 @@ def _one_factor(plan, long, levels, named, repeated, ask, plot_type):
         plan.reasons.insert(0, tr(
             "Chaque sujet n'appartient qu'à un seul groupe : les groupes "
             "sont indépendants."))
-        if ask.scores and count == 2:
+        if plan.most and not ask.scores:
+            test, title = "auto", tr("Modèle imbriqué")
+            plan.reasons[-1] = tr(
+                "Jusqu'à {count} mesures d'un même sujet : elles se "
+                "ressemblent, et ne valent pas autant de sujets. Le modèle "
+                "imbriqué compare les groupes d'après la variation d'un "
+                "sujet à l'autre, en tenant compte du nombre de mesures de "
+                "chacun.").format(count=plan.most)
+        elif ask.scores and count == 2:
             test, title = "mannwhitney", tr("Test de Mann-Whitney")
         elif ask.scores:
             test, title = "kruskal_dunn", tr("Kruskal-Wallis, puis Dunn")
@@ -503,17 +549,17 @@ def _layout(plan, df, long, named, ask, two, named_subjects):
     settings = plan.settings
     settings.update(summary=False, error_cols=[], subgroup="",
                     stats_pair_by="")
-    repeated = settings["design"] == "paired"
+    named_so = settings["design"] in ("paired", "nested")
     if ask.wide and not two and plan.table is None:
         columns = list(dict.fromkeys(ask.columns))
         settings.update(group="", y=columns, xlabel="", ylabel="",
-                        stats_pair_by=ask.subject if repeated else "")
+                        stats_pair_by=ask.subject if named_so else "")
         return
     first = plan.first
     other = "b" if first == "a" else "a"
     settings.update(group=named[first], y=[named["v"]],
                     xlabel=named[first], ylabel=named["v"],
-                    stats_pair_by=named["s"] if repeated else "")
+                    stats_pair_by=named["s"] if named_so else "")
     if two:
         settings["subgroup"] = named[other]
     if plan.table is None and not ask.wide:

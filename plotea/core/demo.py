@@ -401,6 +401,28 @@ def follow_up(seed: int = 12) -> Dataset:
                      xlabel=tr("Semaine"), ylabel=tr("Volume (mm³)"))
 
 
+def cells_of_mice(seed: int = 16) -> Dataset:
+    """Area of 10 to 24 cells in each of ten mice, treated or not.
+
+    Counted as so many mice, the 175 cells would make any difference
+    significant; the nested model counts the ten mice.
+    """
+    rng = np.random.default_rng(seed)
+    rows = []
+    for i in range(10):
+        name = tr("Contrôle") if i < 5 else tr("Traité")
+        own = rng.normal(118 if i < 5 else 134, 13)
+        for area in rng.normal(own, 15, rng.integers(10, 25)):
+            rows.append({tr("Souris"): f"M{i + 1:02d}", tr("Groupe"): name,
+                         tr("Aire (µm²)"): round(float(area), 1)})
+    return _shown_as(Dataset(tr("Cellules par souris"), pd.DataFrame(rows)),
+                     plot_type="bar", y=[tr("Aire (µm²)")],
+                     group=tr("Groupe"), stats_pair_by=tr("Souris"),
+                     stats_enabled=True, design="nested",
+                     stats_hide_ns=False,
+                     xlabel="", ylabel=tr("Aire (µm²)"))
+
+
 EXAMPLES = {
     "Viabilité cellulaire (barres, stats)": viability,
     "Résumés publiés (moyenne, SD, n)": reported,
@@ -419,6 +441,7 @@ EXAMPLES = {
     "Expression de gènes (carte de chaleur)": heatmap,
     "Protéome (tests t multiples, volcan)": proteome,
     "Suivi longitudinal (modèle mixte)": follow_up,
+    "Cellules par souris (données imbriquées)": cells_of_mice,
 }
 
 

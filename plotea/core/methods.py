@@ -27,6 +27,24 @@ PHRASES = {
         "violin": ("Violin plots show the distribution of each group "
                    "(kernel density estimate)"),
         "points": "; individual values are overlaid",
+        "points_nested": ("; large dots are the means of each subject, small "
+                          "dots its individual measurements"),
+        "nested_unit": ("{observations} measurements were made on {subjects} "
+                        "subjects ({subject}); n is the number of subjects"),
+        "nested_means": (", and means and error bars are those of the means "
+                         "of each subject"),
+        "nested_shape": ", while the shapes show every measurement",
+        "nested": ("Groups were compared with a linear mixed-effects model, "
+                   "fitted by restricted maximum likelihood (REML), with "
+                   "{factor} as a fixed effect and the subject, nested within "
+                   "its group, as a random effect, which accounts for the "
+                   "several measurements made on each subject. Standard "
+                   "errors and denominator degrees of freedom follow the "
+                   "Kenward-Roger method. {pairs} compared with "),
+        "nested_all": "Pairs of groups were",
+        "nested_control": "Each group and {control} were",
+        "nested_other": ("In these tests each subject counts once, by the "
+                         "mean of its measurements."),
         "from_summary": ("Means and {given} were taken as reported, not "
                          "computed from individual values; any comparison "
                          "was made from them and the sample sizes."),
@@ -235,6 +253,25 @@ PHRASES = {
         "violin": ("Les violons montrent la distribution de chaque groupe "
                    "(estimation par noyau)"),
         "points": " ; les valeurs individuelles sont superposées",
+        "points_nested": (" ; les gros points sont les moyennes de chaque "
+                          "sujet, les petits ses mesures"),
+        "nested_unit": ("{observations} mesures ont été faites sur {subjects} "
+                        "sujets ({subject}) ; n est le nombre de sujets"),
+        "nested_means": (", et les moyennes et barres d'erreur sont celles "
+                         "des moyennes de chaque sujet"),
+        "nested_shape": ", tandis que les formes montrent toutes les mesures",
+        "nested": ("Les groupes ont été comparés par un modèle linéaire à "
+                   "effets mixtes, ajusté par maximum de vraisemblance "
+                   "restreint (REML), avec {factor} comme effet fixe et le "
+                   "sujet, imbriqué dans son groupe, comme effet aléatoire, "
+                   "ce qui tient compte du fait que chaque sujet a été "
+                   "mesuré plusieurs fois. Les erreurs types et les degrés de liberté "
+                   "du dénominateur suivent la méthode de Kenward et Roger. "
+                   "{pairs} par "),
+        "nested_all": "Les paires de groupes ont été comparées",
+        "nested_control": "Chaque groupe a été comparé à {control}",
+        "nested_other": ("Dans ces tests, chaque sujet compte une seule fois, "
+                         "par la moyenne de ses mesures."),
         "from_summary": ("Les moyennes et les {given} ont été repris tels "
                          "que rapportés, sans calcul à partir des valeurs "
                          "individuelles ; toute comparaison a été faite à "
@@ -477,6 +514,7 @@ TESTS = {
         "Kruskal-Wallis": "The Kruskal-Wallis test",
         "Friedman": "The Friedman test",
         "Modèle mixte": "contrasts estimated from the model",
+        "Modèle imbriqué": "contrasts estimated from the model",
     },
     "fr": {
         "t de Student": "des tests t de Student bilatéraux non appariés",
@@ -494,6 +532,7 @@ TESTS = {
         "Kruskal-Wallis": "Le test de Kruskal-Wallis",
         "Friedman": "Le test de Friedman",
         "Modèle mixte": "les contrastes estimés par le modèle",
+        "Modèle imbriqué": "les contrastes estimés par le modèle",
     },
 }
 
@@ -617,8 +656,16 @@ def _categorical(spec, info, say, tests, language) -> list[str]:
         out.append(lead + ".")
     else:
         if spec.show_points and not spec.uses_summary:
-            lead += say["points"]
+            lead += say["points_nested" if info.nested else "points"]
         out.append(lead + _n_clause(say, sizes))
+        if info.nested:
+            out.append(say["nested_unit"].format(
+                observations=sum(v.size for subjects in info.nested.values()
+                                 for v in subjects.values()),
+                subjects=sum(map(len, info.nested.values())),
+                subject=spec.stats_pair_by)
+                       + say["nested_means" if spec.plot_type == "bar"
+                             else "nested_shape"] + ".")
         if spec.uses_summary:
             out.append(say["from_summary"].format(
                 given=say["given_" + spec.summary_kind]))
@@ -644,6 +691,13 @@ def _categorical(spec, info, say, tests, language) -> list[str]:
             **{key: info.mixed[key] for key in ("observations", "subjects",
                                                 "incomplete")})
                    + tests["Modèle mixte"] + ".")
+    elif info.nesting:
+        against = spec.stats_mode == "vs_control" and spec.stats_control
+        out.append(say["nested"].format(
+            factor=spec.group or "condition",
+            pairs=say["nested_control" if against else "nested_all"].format(
+                control=spec.stats_control))
+                   + tests["Modèle imbriqué"] + ".")
     elif info.anova and info.anova_title == "ANOVA à mesures répétées":
         out.append(say["rm"].format(factor=spec.group or "condition",
                                     subject=spec.stats_pair_by or say["rows"])
@@ -686,6 +740,8 @@ def _categorical(spec, info, say, tests, language) -> list[str]:
             how = "exact" if info.friedman["exact"] else "approx"
             out.append(say[f"friedman_{how}"].format(n=info.friedman["n"]))
 
+    if info.nested and not info.nesting:
+        out.append(say["nested_other"])
     if len(comparisons) > 1 and pairwise not in SELF_CORRECTING \
             and spec.stats_correction in CORRECTED:
         out.append(say["correction"].format(

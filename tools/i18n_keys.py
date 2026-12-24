@@ -209,6 +209,12 @@ def runtime_keys() -> set[str]:
     for row in info.anova + info.estimates:
         keys.update(row)
     keys.update(plotting._NOT_MIXED.values())
+    cells = demo.cells_of_mice()
+    info = plotting.render(Figure(), PlotSpec(**cells.meta["plot"]), cells.df)
+    for row in info.anova + info.estimates + info.descriptives:
+        keys.update(row)
+    keys.update(row["Source"] for row in info.anova)
+    keys.update(plotting._NOT_NESTED.values())
     keys.update(c.test for c in stats.dunn_paired(paired, [("c1", "c2")]))
 
     # interface tables

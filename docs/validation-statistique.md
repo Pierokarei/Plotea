@@ -151,6 +151,21 @@ signalée : c'est ce qui garde l'égalité avec l'ANOVA.
 | Une mesure sur cinq perdue : environ 5 % de fausses alertes | simulation | `test_mixed.py::test_false_alarms_stay_at_five_percent` |
 | Garder les sujets incomplets évite un biais que leur retrait crée | simulation | `test_mixed.py::test_keeping_the_incomplete_subjects_avoids_a_bias` |
 
+## Modèle imbriqué (plusieurs mesures par sujet)
+
+Groupe en effet fixe, sujet en effet aléatoire dans son groupe ; REML, tests et
+erreurs types de Kenward et Roger. La variance entre sujets est bornée à zéro,
+comme par défaut dans Prism : laissée libre, elle peut devenir négative, et le
+sujet le plus mesuré finirait par peser seul pour son groupe.
+
+| Ce qui est vérifié | Comment | Test |
+|---|---|---|
+| Ailes de moustiques de Sokal et Rohlf (*Biometry*) : F = 1,741 entre cages, 146,88 entre femelles | données publiées | `test_nested.py::test_the_published_example_of_sokal_and_rohlf` |
+| Autant de mesures par sujet : le test t et l'ANOVA des moyennes par sujet | identité | `test_nested.py::test_as_many_measures_each_gives_the_test_of_the_means` |
+| Nombres de mesures inégaux : mêmes variances, vraisemblance et p que le modèle mixte général | calcul indépendant | `test_nested.py::test_it_is_the_general_mixed_model` |
+| Sujets qui ne diffèrent pas : variance nulle, la plus vraisemblable d'après la formule du manuel | calcul indépendant | `test_nested.py::test_subjects_that_do_not_differ` |
+| Environ 5 % de fausses alertes, contre plus de 30 % si chaque cellule compte pour une souris | simulation | `test_nested.py::test_false_alarms_are_as_rare_as_promised` |
+
 ## Valeurs aberrantes
 
 Test de Grubbs itératif (α = 0,05) ; les valeurs signalées ne sont jamais
@@ -367,6 +382,9 @@ puis mis en place d'un seul coup ; la version remplacée est conservée.
   suppose aussi les conditions également corrélées entre elles ; le p
   corrigé de Greenhouse-Geisser, calculé avec les mesures manquantes, est
   donné pour l'effet global, mais les paires n'en tiennent pas compte.
+- Le modèle imbriqué suppose la même variance entre sujets, et entre mesures,
+  dans tous les groupes. Quand les sujets ne diffèrent presque pas, il est
+  prudent : moins de 5 % de fausses alertes, et un peu moins de puissance.
 - Les tests ne remplacent pas la vérification d'un plan expérimental :
   Plotea calcule ce qu'on lui demande sur les données qu'on lui donne.
 

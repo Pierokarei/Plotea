@@ -352,6 +352,20 @@ class PlotSpec:
         return self.summary and self.plot_type == "bar"
 
     @property
+    def says_nested(self) -> bool:
+        """Several measures of each subject, by what was declared or asked:
+        a before-after plot says by itself that it is not so."""
+        return (self.plot_type in ("bar", "box", "violin")
+                and "nested" in (self.design, self.stats_test))
+
+    @property
+    def is_nested(self) -> bool:
+        """The same, and the column naming the subjects is known: what is
+        drawn and compared is then the subject, not each measure."""
+        return self.says_nested and bool(self.stats_pair_by) \
+            and not self.uses_summary
+
+    @property
     def is_xy(self) -> bool:
         return self.plot_type in ("line", "scatter")
 

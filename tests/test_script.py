@@ -226,7 +226,8 @@ def run(spec, df, texts=True, needs=()):
         if np.isfinite(c.p_adj):
             assert ("p_adj", c.a, c.b) in outcome.expected
     if info.omnibus and np.isfinite(info.omnibus[2]):
-        assert ("p", "global") in outcome.expected or info.mixed
+        assert ("p", "global") in outcome.expected or info.mixed \
+            or info.nesting and {"p", "F"} <= names
     for name in needs:
         assert name in names, name
     same_picture(figure, outcome.figure, spec, texts)
@@ -258,7 +259,8 @@ PAIRED = ["paired_t", "wilcoxon", "rm_anova", "friedman", "mixed"]
 
 
 def test_every_test_is_covered():
-    assert {*UNPAIRED, *PAIRED, "dunnett"} == set(STATS_TEST.keys())
+    assert {*UNPAIRED, *PAIRED, "dunnett"} \
+        == set(STATS_TEST.keys()) - {"nested"}       # see test_nested.py
 
 
 @pytest.mark.parametrize("mode", ["all_pairs", "vs_control"])

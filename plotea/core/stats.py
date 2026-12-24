@@ -398,8 +398,8 @@ def pairwise(groups: dict[str, np.ndarray], test: str = "auto",
         return []
     test = STATS_TEST.normalise(test)
     mode = STATS_MODE.normalise(mode)
-    if test == "mixed" or (test in PAIRED_TESTS and not paired):
-        return []                    # the mixed model has mixed_pairs()
+    if test in ("mixed", "nested") or (test in PAIRED_TESTS and not paired):
+        return []                    # these models have mixed_pairs()
     clean = {}
     for k, v in groups.items():
         arr = np.asarray(v, dtype=float)
@@ -570,7 +570,7 @@ def dunn_paired(paired: dict, pairs: list) -> list[Comparison]:
 
 
 def mixed_pairs(result: dict, named: dict, groups: dict, pairs: list,
-                correction: str) -> list[Comparison]:
+                correction: str, test: str = "mixed") -> list[Comparison]:
     """Pairs of conditions after a mixed model, from the model itself.
 
     `named` maps the label of a group to the condition of the model. Every
@@ -586,7 +586,7 @@ def mixed_pairs(result: dict, named: dict, groups: dict, pairs: list,
         if not np.isfinite(found["p"]):
             continue
         out.append(Comparison(
-            a, b, found["t"], found["p"], found["p"], "Modèle mixte",
+            a, b, found["t"], found["p"], found["p"], TEST_LABELS[test],
             groups[a].size, groups[b].size, cohens_d(groups[a], groups[b]),
             found["estimate"], found["ddf"]))
     for comp, adjusted in zip(out, adjust([c.p for c in out], correction)):
@@ -1270,7 +1270,7 @@ TEST_LABELS = {
     "paired_t": "t apparié", "mannwhitney": "Mann-Whitney",
     "wilcoxon": "Wilcoxon apparié", "tukey": "Tukey HSD",
     "dunnett": "Dunnett", "rm_anova": "ANOVA à mesures répétées",
-    "mixed": "Modèle mixte",
+    "mixed": "Modèle mixte", "nested": "Modèle imbriqué",
     "welch_anova": "ANOVA de Welch", "games_howell": "Games-Howell",
     "dunnett_t3": "Dunnett T3",
 }

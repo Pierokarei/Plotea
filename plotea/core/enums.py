@@ -208,6 +208,7 @@ STATS_TEST = Enum("stats_test", [
     ("rm_anova", "ANOVA à mesures répétées"),
     ("mixed", "Modèle mixte (mesures manquantes)"),
     ("friedman", "Friedman + Dunn"),
+    ("nested", "Modèle imbriqué (plusieurs mesures par sujet)"),
 ], legacy={"Auto": "auto"})
 
 #: How the groups relate - declared, since the data cannot say it.
@@ -215,6 +216,8 @@ DESIGN = Enum("design", [
     ("unknown", "Non précisé"),
     ("independent", "Groupes indépendants"),
     ("paired", "Mêmes sujets (apparié)"),
+    # cells of a mouse, wells of a culture: the subject is what counts
+    ("nested", "Plusieurs mesures par sujet"),
 ])
 
 #: With two factors, which one is measured on the same subjects. Read from
