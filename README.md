@@ -310,6 +310,24 @@ puits ou coupes d'un même animal comptés comme plusieurs (c'est l'animal qui
 compte alors). Tout s'annule avec `Ctrl+Z` (`⌘Z` sur
 Mac).
 
+### Combien de sujets ?
+
+Avant l'expérience : **Graphique** ▸ **Combien de sujets ?...** calcule le
+nombre de sujets à prévoir, la puissance que donnent ceux dont vous disposez,
+ou la plus petite différence qu'ils permettent de voir. Deux groupes ou plus,
+sujets appariés, plusieurs mesures par sujet, proportions ; les sujets perdus
+en route sont ajoutés.
+
+- **La puissance est celle du test que Plotea recommande** (Welch,
+  Games-Howell, Dunnett T3, Fisher...), un peu plus exigeant sur de petits
+  groupes que le t de Student des calculateurs habituels.
+- **L'écart-type** est repris du graphique affiché s'il en montre un, avec un
+  rappel : estimé sur peu de sujets, il est souvent trop petit.
+- **La différence** reste à vous : la plus petite qui aurait un intérêt, pas
+  celle d'un essai précédent.
+- **Copier la justification** donne la phrase attendue par un comité d'éthique
+  ou une revue.
+
 ### Tests appariés
 
 Le graphique **Avant/après** montre ce qu'un graphique en barres de deux
@@ -674,8 +692,8 @@ publié) et le test qui vérifie que Plotea la calcule correctement.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # série rapide, sans fenêtre : 1716 tests, ~2 min
-pytest                      # 2126 tests, environ 8 minutes
+pytest -m "not gui"         # série rapide, sans fenêtre : 1792 tests, ~2 min
+pytest                      # 2203 tests, environ 8 minutes
 pytest tests/test_anova.py  # une seule suite
 pytest -k paired            # un seul sujet (les tests appariés)
 ```
@@ -695,6 +713,7 @@ avant chaque commit, et la CI lance toujours la suite complète.
 | `test_performance.py` | rien n'est calculé ni réécrit deux fois, et la moindre valeur changée l'est toujours ; enregistrement interrompu sans perte |
 | `test_design.py` | choix guidé de l'analyse : chaque plan mène au test attendu et le lance vraiment ; réplicats d'un même sujet, réponses manquantes |
 | `test_mixed.py` | modèle mixte : résultats publiés de R (pbkrtest, nlme), égalité avec l'ANOVA quand rien ne manque, fausses alertes et biais simulés |
+| `test_power.py` | nombre de sujets et puissance : résultats publiés de G*Power, puissance annoncée contre des milliers d'expériences simulées et analysées par Plotea |
 | `test_nested.py` | plusieurs mesures par sujet : exemple publié de Sokal et Rohlf, égalité avec le test t et l'ANOVA des moyennes, fausses alertes simulées, dessin, script et import Prism |
 | `test_ranks.py` | Friedman et Spearman : p exact contre le dénombrement complet et les tables de 1937, corrections de Šidák |
 | `test_multiple.py` | tests t multiples : chaque ligne contre SciPy, fausses découvertes simulées, volcan, 20 000 lignes |

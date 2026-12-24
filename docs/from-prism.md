@@ -68,6 +68,7 @@ and **“Export CSV”** take out the table on screen.
 | Repeated-measures ANOVA | “Repeated-measures ANOVA” (Greenhouse-Geisser correction) |
 | Mixed-effects model (repeated measures, missing values) | “Mixed model (missing measurements)”, with the **“Pairing”** column; with two factors, on bars with a **“Subgroup”**, the **“Same subjects across”** list says which factor is repeated; REML and Kenward-Roger, as Prism 11 |
 | Nested t test, nested ANOVA | **“Experimental design”**: “Several measurements per subject”, then the **“Subjects”** column; REML and Kenward-Roger, variance between subjects kept at zero or above, as Prism does by default |
+| Power and sample size (StatMate) | **“Plot”** ▸ **“How many subjects?...”** |
 | Friedman + Dunn | “Friedman + Dunn”, with the **“Pairing”** column or in wide format; exact P value for small samples |
 | Two-way ANOVA | bars with **“Group by”** and **“Subgroup”**; **“Two-way ANOVA”** tab |
 | Multiple comparisons correction | **“Correction”**: Bonferroni, Šidák, Holm, Holm-Šidák, Benjamini-Hochberg (FDR) |
@@ -134,7 +135,8 @@ So that you do not find out halfway through an analysis:
 - **multiple tests**: unpaired t tests only, neither paired nor
   Mann-Whitney;
 - **weighting** by 1/Y and 1/Y² only, neither 1/X nor 1/X²;
-- no **power analysis**.
+- **power**: neither survival, nor correlations, nor groups of unequal
+  sizes.
 
 Missing something else, or is one of these essential to you?
 [Say so](https://github.com/Pierokarei/Plotea/issues/new/choose): that is

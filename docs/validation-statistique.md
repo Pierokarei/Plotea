@@ -166,6 +166,24 @@ sujet le plus mesuré finirait par peser seul pour son groupe.
 | Sujets qui ne diffèrent pas : variance nulle, la plus vraisemblable d'après la formule du manuel | calcul indépendant | `test_nested.py::test_subjects_that_do_not_differ` |
 | Environ 5 % de fausses alertes, contre plus de 30 % si chaque cellule compte pour une souris | simulation | `test_nested.py::test_false_alarms_are_as_rare_as_promised` |
 
+## Puissance et nombre de sujets
+
+La puissance est celle du test que Plotea recommande. Pour des valeurs normales
+de même dispersion et des groupes de même taille, elle est exacte (le t de
+Welch demande une intégrale de plus que celui de Student) ; pour Fisher, tous
+les résultats possibles sont comptés jusqu'à 200 sujets par groupe, puis une
+formule approchée prend le relais (Casagrande, Pike et Smith).
+
+| Ce qui est vérifié | Comment | Test |
+|---|---|---|
+| Deux groupes : puissance 0,661223 et 42 sujets par groupe | données publiées (G*Power) | `test_power.py::test_two_groups_as_gpower` |
+| Sujets appariés : 10, 12, 13 et 19 sujets | données publiées (G*Power) | `test_power.py::test_paired_subjects_as_gpower` |
+| ANOVA à quatre groupes : 17 et 40 sujets par groupe | données publiées (G*Power) | `test_power.py::test_the_anova_as_gpower` |
+| t de Welch : la puissance annoncée est la part d'expériences significatives | simulation | `test_power.py::test_welch_finds_as_often_as_announced` |
+| Games-Howell et Dunnett T3 : de même pour une paire | simulation | `test_power.py::test_a_pair_among_several_groups` |
+| Modèle imbriqué : de même | simulation | `test_power.py::test_the_nested_model_finds_as_often_as_announced` |
+| Fisher : somme des chances de tous les résultats significatifs | calcul indépendant | `test_power.py::test_fishers_power_is_the_chance_of_its_outcomes` |
+
 ## Valeurs aberrantes
 
 Test de Grubbs itératif (α = 0,05) ; les valeurs signalées ne sont jamais

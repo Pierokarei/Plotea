@@ -166,6 +166,24 @@ its group.
 | Subjects that do not differ: zero variance, the likeliest by the textbook formula | independent computation | `test_nested.py::test_subjects_that_do_not_differ` |
 | About 5 % false alarms, against more than 30 % when each cell counts as a mouse | simulation | `test_nested.py::test_false_alarms_are_as_rare_as_promised` |
 
+## Power and number of subjects
+
+The power is that of the test Plotea recommends. For normal values of equal
+spread and groups of equal size it is exact (Welch's t takes one more integral
+than Student's); for Fisher's test, every possible outcome is counted up to 200
+subjects per group, then an approximate formula takes over (Casagrande, Pike
+and Smith).
+
+| What is checked | How | Test |
+|---|---|---|
+| Two groups: power 0.661223 and 42 subjects per group | published data (G*Power) | `test_power.py::test_two_groups_as_gpower` |
+| Paired subjects: 10, 12, 13 and 19 subjects | published data (G*Power) | `test_power.py::test_paired_subjects_as_gpower` |
+| ANOVA with four groups: 17 and 40 subjects per group | published data (G*Power) | `test_power.py::test_the_anova_as_gpower` |
+| Welch's t: the power announced is the share of significant experiments | simulation | `test_power.py::test_welch_finds_as_often_as_announced` |
+| Games-Howell and Dunnett T3: the same for one pair | simulation | `test_power.py::test_a_pair_among_several_groups` |
+| Nested model: the same | simulation | `test_power.py::test_the_nested_model_finds_as_often_as_announced` |
+| Fisher: sum of the chances of every significant outcome | independent computation | `test_power.py::test_fishers_power_is_the_chance_of_its_outcomes` |
+
 ## Outliers
 
 Iterative Grubbs test (α = 0.05); flagged values are never removed.

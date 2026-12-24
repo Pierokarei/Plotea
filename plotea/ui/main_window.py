@@ -356,6 +356,10 @@ class MainWindow(QMainWindow):
             tr("Quelle analyse choisir ?..."), self.choose_analysis, None,
             None, tr("Quelques questions sur l'expérience, puis l'analyse "
                      "qui convient, expliquée"))
+        self.a_power = self._act(
+            tr("Combien de sujets ?..."), self.plan_size, None, None,
+            tr("Le nombre de sujets à prévoir, la puissance d'une "
+               "expérience, ou la plus petite différence détectable"))
         self.a_transform = self._act(tr("Transformer les données..."),
                                      self.transform_data, "Ctrl+M", "fit",
                                      tr("Normaliser, % du contrôle, log..."))
@@ -431,6 +435,7 @@ class MainWindow(QMainWindow):
         m_plot.addAction(self.a_rename_plot)
         m_plot.addSeparator()
         m_plot.addAction(self.a_design)
+        m_plot.addAction(self.a_power)
         m_plot.addSeparator()
         m_plot.addAction(self.a_del_plot)
 
@@ -1295,6 +1300,20 @@ class MainWindow(QMainWindow):
                 spec.dataset)))
         self._sync_tabs(self.project.plots.index(bars))
         self._record("Comparer les aires", before)
+
+    def plan_size(self):
+        """How many subjects for the next experiment, from the spread of the
+        plot on screen when it shows one."""
+        from ..core import power
+        from .power_dialog import PowerDialog
+
+        spec = self.current_spec()
+        ds = self.project.get_dataset(spec.dataset) if spec else None
+        found = None
+        if ds is not None:
+            self._render_now()               # the plot as it is now
+            found = power.pilot(self.canvas.last_info, spec, ds.df)
+        PowerDialog(found, self, self.dark).exec()
 
     def choose_analysis(self):
         """From the design of the experiment to the analysis it calls for.

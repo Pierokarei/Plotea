@@ -293,6 +293,24 @@ are too small, wells or sections of one animal counted as several (the animal
 is then what counts). Everything can be undone with `Ctrl+Z`
 (`⌘Z` on a Mac).
 
+### How many subjects?
+
+Before the experiment: **Plot** ▸ **How many subjects?...** calculates the
+number of subjects to plan, the power given by those you have, or the smallest
+difference they allow you to see. Two groups or more, paired subjects, several
+measurements per subject, proportions; the subjects lost along the way are
+added.
+
+- **The power is that of the test Plotea recommends** (Welch, Games-Howell,
+  Dunnett T3, Fisher...), a little more demanding on small groups than the
+  Student's t of the usual calculators.
+- **The standard deviation** is taken from the plot on screen when it shows
+  one, with a reminder: estimated on few subjects, it is often too small.
+- **The difference** is yours to give: the smallest one that would matter, not
+  that of an earlier trial.
+- **Copy the justification** gives the sentence an ethics committee or a
+  journal expects.
+
 ### Paired tests
 
 The **Before-after** plot shows what a bar chart of two means hides: a
@@ -649,8 +667,8 @@ dataset) and the test that checks Plotea computes it correctly.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # quick run, no window: 1716 tests, ~2 min
-pytest                      # 2126 tests, about 8 minutes
+pytest -m "not gui"         # quick run, no window: 1792 tests, ~2 min
+pytest                      # 2203 tests, about 8 minutes
 pytest tests/test_anova.py  # a single suite
 pytest -k paired            # a single topic (paired tests)
 ```
@@ -670,6 +688,7 @@ commit, and the CI always runs the whole suite.
 | `test_performance.py` | nothing is computed or written twice, and the least changed value always is; a save stopped without loss |
 | `test_design.py` | guided choice of an analysis: each design leads to the expected test and really runs it; replicates of one subject, missing answers |
 | `test_mixed.py` | mixed model: published R results (pbkrtest, nlme), equality with the ANOVA when nothing is missing, simulated false alarms and bias |
+| `test_power.py` | number of subjects and power: published G*Power results, announced power against thousands of simulated experiments analysed by Plotea |
 | `test_nested.py` | several measurements per subject: published example of Sokal and Rohlf, equality with the t test and ANOVA of the means, simulated false alarms, drawing, script and Prism import |
 | `test_ranks.py` | Friedman and Spearman: exact p against full enumeration and the 1937 tables, Šidák corrections |
 | `test_multiple.py` | multiple t tests: each row against SciPy, simulated false discoveries, volcano, 20,000 rows |

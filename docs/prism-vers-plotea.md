@@ -73,6 +73,7 @@ affiché.
 | ANOVA à mesures répétées | « ANOVA à mesures répétées » (correction de Greenhouse-Geisser) |
 | Modèle mixte (mesures répétées, valeurs manquantes) | « Modèle mixte (mesures manquantes) », avec la colonne **« Appariement »** ; à deux facteurs, sur des barres avec **« Sous-groupe »**, la liste **« Mêmes sujets dans »** dit quel facteur est répété ; REML et Kenward-Roger, comme Prism 11 |
 | Test t imbriqué, ANOVA imbriquée | **« Plan expérimental »** : « Plusieurs mesures par sujet », puis la colonne **« Sujets »** ; REML et Kenward-Roger, variance entre sujets bornée à zéro, comme Prism par défaut |
+| Puissance et taille d'échantillon (StatMate) | **« Graphique »** ▸ **« Combien de sujets ?... »** |
 | Friedman + Dunn | « Friedman + Dunn », avec la colonne **« Appariement »** ou en format large ; p exact pour les petits effectifs |
 | ANOVA à deux facteurs | barres avec **« Grouper par »** et **« Sous-groupe »** ; onglet **« ANOVA 2 facteurs »** |
 | Correction des comparaisons multiples | **« Correction »** : Bonferroni, Šidák, Holm, Holm-Šidák, Benjamini-Hochberg (FDR) |
@@ -142,7 +143,8 @@ Pour ne pas le découvrir au milieu d'une analyse :
 - **tests multiples** : tests t non appariés seulement, ni appariés ni de
   Mann-Whitney ;
 - **pondération** en 1/Y et 1/Y² seulement, ni 1/X ni 1/X² ;
-- pas d'**analyse de puissance**.
+- **puissance** : ni la survie, ni les corrélations, ni les groupes de tailles
+  inégales.
 
 Il vous en manque une autre, ou l'une de celles-ci vous est indispensable ?
 [Dites-le](https://github.com/Pierokarei/Plotea/issues/new/choose) : c'est

@@ -221,9 +221,11 @@ def runtime_keys() -> set[str]:
     from plotea.ui.dialogs import SEPARATORS
     from plotea.ui.inspector import Inspector
     from plotea.ui.main_window import MainWindow
+    from plotea.ui.power_dialog import PROBLEMS
     from plotea.ui.projects import ProjectFiles
 
     keys.update(SEPARATORS)
+    keys.update(PROBLEMS.values())
     keys.update(Inspector.CARD_LABELS.values())
     keys.add(Inspector.PLACEHOLDER)
     keys.update(MainWindow.DOCK_TIPS.values())
