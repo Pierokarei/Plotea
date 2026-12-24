@@ -35,10 +35,10 @@ any interface text that has no translation.
 | | |
 |---|---|
 | **Import** | CSV, TSV, TXT (separator and decimal mark detected), multi-sheet Excel `.xlsx` / `.xlsm` / `.xls`, paste from Excel, **GraphPad Prism `.pzfx` files** |
-| **Plot types** | line, scatter, histogram, box plot, violin plot, bars with error bars (simple, and grouped with two factors), **Kaplan-Meier survival curves**, **contingency tables** (bars stacked in percentages or counts), **paired before-after** (one line per subject), **Bland-Altman** (agreement of two measurement methods), **heat maps** (values, z-scores, correlation matrix, hierarchical clustering), **ROC curves** (DeLong's area under the curve, optimal cut-off, markers compared), **volcano** (one test per row: genes, proteins) |
+| **Plot types** | line, scatter, histogram, box plot, violin plot, bars with error bars (simple, and grouped with two factors), **Kaplan-Meier survival curves**, **contingency tables** (bars stacked in percentages or counts), **paired before-after** (one line per subject), **Bland-Altman** (agreement of two measurement methods), **heat maps** (values, z-scores, correlation matrix, hierarchical clustering), **ROC curves** (DeLong's area under the curve, optimal cut-off, markers compared), **volcano** (one test per row: genes, proteins), **parts of a whole** (pie, ring or stacked bar, comparison with an expected distribution) |
 | **Themes** | Nature, Science, Cell, PNAS, Minimal, Grayscale: typography, column width and palette that follow each journal's author guidelines |
 | **Export** | SVG, PDF, EPS (vector, editable text) · PNG, TIFF, JPEG up to 1200 dpi (600 dpi by default) |
-| **Statistics** | Student's / Welch's / paired t-test, Mann-Whitney, Wilcoxon, **Welch or Brown-Forsythe ANOVA + Games-Howell or Dunnett T3**, ANOVA + Tukey, Kruskal-Wallis, **Dunnett vs control**, **repeated-measures ANOVA** (with Greenhouse-Geisser correction), **mixed model** when measurements are missing (REML, Kenward-Roger, one or two factors), **nested model** for several cells or wells per subject, **Friedman + Dunn** (exact p for small samples), **multiple tests** (one per row: Welch's, Student's or paired t, Mann-Whitney), **log-rank** on survival curves, **Fisher's exact test and chi-square** (with or without Yates' correction) on contingency tables, with odds ratio, relative risk and Cramér's V; Bonferroni / Šidák / Holm / Holm-Šidák / FDR corrections; **Pearson or Spearman correlation** with its 95 % CI; **outlier detection (Grubbs or ROUT)**; automatic significance bars, including on bars grouped by two factors |
+| **Statistics** | Student's / Welch's / paired t-test, Mann-Whitney, Wilcoxon, **Welch or Brown-Forsythe ANOVA + Games-Howell or Dunnett T3**, ANOVA + Tukey, Kruskal-Wallis, **Dunnett vs control**, **repeated-measures ANOVA** (with Greenhouse-Geisser correction), **mixed model** when measurements are missing (REML, Kenward-Roger, one or two factors), **nested model** for several cells or wells per subject, **Friedman + Dunn** (exact p for small samples), **multiple tests** (one per row: Welch's, Student's or paired t, Mann-Whitney), **log-rank** and **Cox regression** (hazard ratios, proportional hazards checked) on survival curves, **Fisher's exact test and chi-square** (with or without Yates' correction) on contingency tables, with odds ratio, relative risk and Cramér's V; Bonferroni / Šidák / Holm / Holm-Šidák / FDR corrections; **Pearson or Spearman correlation** with its 95 % CI; **outlier detection (Grubbs or ROUT)**; automatic significance bars, including on bars grouped by two factors |
 | **Fits** | linear, polynomial, exponential, logarithmic, power, Michaelis-Menten, Hill 4PL and **asymmetric 5PL** (dose-response), Gaussian, sigmoid, fitted to every replicate as Prism does, with R², standard errors and a 95 % confidence band; **1/Y or 1/Y² weighting**; **curve comparison** with Prism's F test ("does A's EC50 differ from B's?", or one curve for all series); **standard curve assays** (ELISA, Bradford, qPCR): concentration of unknown samples with a 95 % CI, replicates averaged, dilution factor, no extrapolation beyond the standards; **area under the curve** (trapezoidal rule, baseline Y = 0, first value or a fixed value, Bailer's standard error) with one area per subject and groups compared in one click |
 | **Composite figures** | several plots on one figure, grid of your choice, automatic A/B/C lettering, shared axes |
 | **Transforms** | percent of control, 0-100 normalization, log10 / ln / log2, z-score, baseline subtraction, ratio to a column, mean of replicates |
@@ -261,6 +261,10 @@ Dunnett give the same P values as with the measurements. Rank tests, paired
 tests, normality and outliers need the measurements: Plotea says so instead
 of computing them. Example "Published summaries (mean, SD, n)".
 
+If the paper gives an **upper and a lower limit** (an interval, extremes),
+choose that error: the error bars go exactly that far, even when uneven.
+These limits do not tell the SD: the groups are drawn, not compared.
+
 ### Ambiguous numbers and codes
 
 "1,234" is 1234 in the United States and 1.234 in France. Plotea relies on
@@ -347,7 +351,8 @@ it when Plotea can draw it:
 | Grouped | grouped bars (row × column) |
 | Survival | Kaplan-Meier curves with the log-rank test |
 | Contingency | stacked bars, Fisher's exact test or chi-square |
-| Parts of whole, multiple variables… | the data only, for now |
+| Parts of whole | pie, with the count and the share of each part |
+| Multiple variables | the data only, for now |
 
 Values excluded in Prism are left out, as Prism does, and counted in the
 message at the end of the import. Prism's graphs and analyses, stored in a
@@ -462,6 +467,20 @@ enough values: with three against three it cannot show anything, and Plotea
 says so. The whole table is in the **Multiple tests** tab; example
 "Proteome".
 
+### Parts of a whole
+
+What share each category takes: cell types, genotypes, causes. The **Parts of
+a whole** plot shows them as a pie, a ring or a stacked bar, with the
+percentage, the value or both. One row per part, its name in "Group by" and
+its value in "Y values"; several columns make as many charts side by side.
+Without a column of values, Plotea counts the rows.
+
+If your values count subjects, tick **These are counts**: each share gets its
+95% confidence interval, and **Compare with a distribution** sets it against
+a theory (9 : 3 : 3 : 1, or equal shares) with a chi-square goodness-of-fit
+test, or an exact binomial test for two parts. On percentages, neither would
+mean anything: Plotea does not give them. Example "Mendel's peas".
+
 ### Outliers
 
 The **Outliers** tab of the Analyses panel flags, group by group, the values
@@ -485,6 +504,23 @@ series?". The answer is the extra sum-of-squares F test, Prism's: does the
 same curve with this parameter shared fit clearly worse? It is computed on
 every replicate, and the result shows on the figure and in the Fits tab,
 with each series' value and the shared one.
+
+### Survival with several variables (Cox regression)
+
+Two groups of patients who also differ by age or stage are not compared by
+their curves alone. On a **survival** plot, tick **Cox regression** and the
+covariates to take into account: Plotea gives the **hazard ratio** of each
+variable, the others being equal, with its 95% confidence interval and its P
+value, in the **Cox** tab. A number counts per unit, a text per category;
+"Reference" chooses the group the others are compared with, and **Draw ▸
+Hazard ratios** draws the forest plot seen in papers.
+
+The model assumes that each effect stays the same from the start to the end
+of the follow-up. Plotea checks it (Grambsch and Therneau's test) and says
+so when a variable departs from it; "Stratify by" then gives it a baseline
+hazard of its own. It also warns when there are too few events, and refuses
+to give a figure that does not exist (a category without any event). Example
+"Cohort adjusted for age and stage".
 
 ### Standard curve assays
 
@@ -631,6 +667,8 @@ plotea/
     plotting.py    matplotlib rendering of each plot type
     stats.py       tests, multiplicity corrections, p-value formatting
     fitting.py     fit models and confidence bands
+    cox.py         Cox regression and proportional hazards
+    parts.py       parts of a whole, expected distribution
     export.py      SVG / PDF / EPS / PNG / TIFF writing
     script.py      the figure and its tests as a standalone Python script
     script_parts.py functions copied into those scripts
@@ -685,8 +723,8 @@ dataset) and the test that checks Plotea computes it correctly.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # quick run, no window: 1825 tests, ~2 min
-pytest                      # 2238 tests, about 8 minutes
+pytest -m "not gui"         # quick run, no window: 1952 tests, ~2 min
+pytest                      # 2374 tests, about 8 minutes
 pytest tests/test_anova.py  # a single suite
 pytest -k paired            # a single topic (paired tests)
 ```
@@ -720,6 +758,8 @@ commit, and the CI always runs the whole suite.
 | `test_heatmap.py` | heat maps: z-scores, correlation, clustering, colour scales |
 | `test_standard_curve.py` | standard curve assays: 4PL solved by hand, the textbook inverse prediction interval, dilutions, out of range |
 | `test_auc.py` | area under the curve: trapezoids, baseline crossings, Bailer's error, simulated coverage |
+| `test_cox.py` | Cox regression: published output of R (`survival`, `cox.zph`), Therneau's example solved by hand, simulated coverage and false alarms, forest plot |
+| `test_parts.py` | parts of a whole: Mendel's peas, chi-square and binomial against SciPy, Wilson's intervals, drawing, Prism import |
 | `test_roc.py` | ROC curves: Hanley and McNeil's published area, DeLong, Youden, Wilson, simulated paired test |
 | `test_columns_tables.py` | renamed columns, renamed, copied and deleted tables, examples opening as made |
 | `test_table_switch.py` | each table gets its plot back, table on screen and data the same |

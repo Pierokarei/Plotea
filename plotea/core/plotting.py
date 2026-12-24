@@ -16,12 +16,14 @@ import pandas as pd
 from ..i18n import tr
 from . import (
     auc,
+    cox,
     design,
     diagnostics,
     fitting,
     guards,
     mixed,
     multiple,
+    parts,
     ranks,
     roc,
     summary,
@@ -64,6 +66,8 @@ class RenderInfo:
     multiple: list = field(default_factory=list)    # one t test per row
     volcano: dict = field(default_factory=dict)     # conditions, counts
     rocs: list = field(default_factory=list)        # ROC table
+    parts: list = field(default_factory=list)       # shares of a whole
+    cox: object = None                              # the Cox model, if asked
     roc_classes: list = field(default_factory=list)  # negative, positive
     test_used: str = ""          # the test that ran ("auto" resolved)
     recommendation: dict = field(default_factory=dict)  # why, in words
@@ -149,9 +153,9 @@ def extract_summaries(df: pd.DataFrame, spec: PlotSpec
     rows = df[df[keys].notna().all(axis=1)]
     means = _num(rows[spec.y[0]])
     blank = np.full(len(rows), np.nan)
-    errors, sizes = (
+    errors, lows, sizes = (
         _num(rows[c]) if c and c in df.columns else blank
-        for c in (spec.summary_err, spec.summary_n))
+        for c in (spec.summary_err, spec.summary_low, spec.summary_n))
     cells: dict = {}
     for i in np.flatnonzero(np.isfinite(means)):
         cat = str(rows[spec.group].iloc[i])
@@ -162,8 +166,10 @@ def extract_summaries(df: pd.DataFrame, spec: PlotSpec
                 "lignes, une seule est attendue par groupe. Si ce sont des "
                 "mesures, décochez cette option.").format(
                     name=cat + (CELL_SEP + sub if sub else ""))
-        cells[cat, sub] = Summary.given(means[i], errors[i],
-                                        spec.summary_kind, sizes[i])
+        cells[cat, sub] = (
+            Summary.within(means[i], lows[i], errors[i], sizes[i])
+            if spec.uses_limits else
+            Summary.given(means[i], errors[i], spec.summary_kind, sizes[i]))
     return (list(dict.fromkeys(c for c, _ in cells)),
             list(dict.fromkeys(s for _, s in cells)), cells, "")
 
@@ -173,11 +179,20 @@ def _error_kind(spec: PlotSpec, summaries, info: RenderInfo) -> str:
     every group has it, else what was given - the same for every bar."""
     wanted = spec.error_type
     drawn = [s for s in summaries if np.isfinite(s.error(spec.summary_kind))]
-    if wanted == "none" or not drawn \
-            or all(np.isfinite(s.error(wanted)) for s in drawn):
+    if wanted == "none" or not (drawn or spec.uses_limits) \
+            or not spec.uses_limits and all(np.isfinite(s.error(wanted)) for s in drawn):
         return wanted
     given = spec.summary_kind
     info.error_shown = given
+    if spec.uses_limits:
+        # nothing else can be drawn, and no one asked for anything else
+        odd = sum(not np.isfinite(s.high) for s in summaries)
+        if odd:
+            info.warnings.append(tr(
+                "{count} groupe(s) sans barre d'erreur : il faut deux "
+                "limites, de part et d'autre de la moyenne.").format(
+                    count=odd))
+        return given
     info.warnings.append(tr(
         "Barres d'erreur : {wanted} ne se calcule pas à partir de ces "
         "résumés ; {given} est montré, tel que saisi.").format(
@@ -196,7 +211,7 @@ def _reach(item, kind: str) -> tuple[float, float]:
     """Error below and above the mean; NaN draws none, where 0 would draw a
     group measured without any error."""
     if isinstance(item, Summary):
-        return item.error(kind), item.error(kind)
+        return item.reach(kind)
     return st.error_value(item, kind)
 
 
@@ -651,11 +666,12 @@ def draw_bar(ax, df, spec, theme, info):
         nothing = np.array([])
         for si, sub in enumerate(subs):
             offs = base - spec.bar_width / 2 + width * (si + 0.5)
-            means, errs = [], []
+            means, unders, errs = [], [], []
             for ci, cat in enumerate(cats):
                 vals = table[sub].get(cat, nothing)
-                _lo, hi = _reach(vals, kind)
+                lo, hi = _reach(vals, kind)
                 means.append(_centre(vals))
+                unders.append(lo)
                 errs.append(hi)
                 if isinstance(vals, Summary) or vals.size:
                     # each cell is a comparable unit: keep it addressable so
@@ -679,8 +695,8 @@ def draw_bar(ax, df, spec, theme, info):
                    hatch=HATCHES[si % len(HATCHES)] if spec.monochrome_hatch
                    else None)
             if kind != "none":
-                yerr = ([np.zeros(len(cats)), errs]
-                        if spec.error_direction == "up" else errs)
+                yerr = [np.zeros(len(cats)) if spec.error_direction == "up"
+                        else unders, errs]
                 ax.errorbar(offs, means, yerr=yerr, fmt="none", ecolor="black",
                             elinewidth=theme.spine_width,
                             capsize=sizes["cap"], zorder=5)
@@ -1466,7 +1482,17 @@ def draw_survival(ax, df: pd.DataFrame, spec: PlotSpec, theme: Theme,
     else:
         curves["Ensemble"] = (_num(df[time_col]), status)
 
+    if spec.cox:
+        info.cox, said = cox.model(df, _num(df[time_col]), status, spec)
+        info.warnings += said
     labels = list(curves)
+    if spec.is_forest:
+        info.groups, info.stat_groups = labels, {}
+        info.descriptives = st.describe_survival(curves)
+        if info.cox is None:
+            return _no_data(ax, said[0])
+        _draw_forest(ax, spec, theme, info)
+        return {}, {}
     colors = _colors(spec, theme, labels)
     width = spec.line_width or theme.linewidth
     for (name, (times, events)), color in zip(curves.items(), colors):
@@ -1495,6 +1521,48 @@ def draw_survival(ax, df: pd.DataFrame, spec: PlotSpec, theme: Theme,
             info.comparisons = recall(st.logrank_pairs, curves,
                                       spec.stats_correction)
     return {}, {}
+
+
+def forest_ticks(low: float, high: float) -> list[float]:
+    """Round ratios to write under a forest plot: 0.1, 0.5, 1, 2, 10..."""
+    for steps in ((1, 2, 5), (1,)):
+        ticks = [float(f"{m}e{e}") for e in range(-9, 10) for m in steps
+                 if low <= float(f"{m}e{e}") <= high]
+        if len(ticks) <= 7:
+            break
+    while len(ticks) > 7:
+        ticks = [t for i, t in enumerate(ticks)
+                 if (i - ticks.index(1.0)) % 2 == 0]
+    return ticks
+
+
+def _draw_forest(ax, spec: PlotSpec, theme: Theme, info: RenderInfo):
+    """Each hazard ratio and its interval, against the line of no effect."""
+    rows = cox.table(info.cox)
+    color = _colors(spec, theme, [""])[0]
+    width = spec.line_width or theme.linewidth
+    ax.axvline(1, color="#888888", lw=theme.spine_width, ls="--", zorder=1)
+    for i, row in enumerate(rows):
+        ratio, low, high = (row[k] for k in ("Rapport de risques", "IC95 bas",
+                                             "IC95 haut"))
+        ax.plot([low, high], [i, i], color=color, lw=width, zorder=2,
+                solid_capstyle="butt", alpha=spec.alpha)
+        ax.plot(ratio, i, "s", color=color, ms=max(4.0, width * 4),
+                zorder=3, alpha=spec.alpha)
+        ax.text(1.02, i, f"{ratio:.2f} ({low:.2f} - {high:.2f})",
+                transform=ax.get_yaxis_transform(), va="center",
+                fontsize=theme.base_size * 0.9)
+    ax.set_yticks(range(len(rows)), [
+        f"{row['Variable']}\n{row['Comparaison']}" for row in rows])
+    ax.set_ylim(len(rows) - 0.5, -0.5)
+    ax.set_xscale("log")
+    low = min(0.8, min(row["IC95 bas"] for row in rows) / 1.1)
+    high = max(1.25, max(row["IC95 haut"] for row in rows) * 1.1)
+    ax.set_xlim(low, high)
+    ticks = forest_ticks(low, high)
+    ax.set_xticks(ticks, [f"{t:g}" for t in ticks])
+    ax.set_xticks([], minor=True)
+    ax.set_xlabel(tr("Rapport de risques (IC 95 %)"))
 
 
 def _first_seen(values: pd.Series) -> list:
@@ -1619,6 +1687,116 @@ def draw_contingency(ax, df: pd.DataFrame, spec: PlotSpec, theme: Theme,
             draw_brackets(ax, info.comparisons, positions, heights, spec,
                           theme)
     return {}, {}
+
+
+#: Under this share, a wedge or a segment has no room for its label.
+PART_ROOM, WEDGE_ROOM = 0.06, 0.08
+
+#: From the centre of a pie to the next one, in radii.
+PIE_STEP = 2.7
+
+
+def part_label(amount: float, share: float, kind: str) -> str:
+    """What is written on a part."""
+    percent = tr("{share} %").format(share=f"{100 * share:.1f}")
+    return {"percent": percent, "value": f"{amount:g}",
+            "both": f"{amount:g} ({percent})"}.get(kind, "")
+
+
+def ink_on(color: str) -> str:
+    """Black or white, whichever reads on this colour."""
+    red, green, blue = mpl.colors.to_rgb(color)
+    return "#1A1A1A" if 0.299 * red + 0.587 * green + 0.114 * blue > 0.5 \
+        else "white"
+
+
+def draw_parts(ax, df: pd.DataFrame, spec: PlotSpec, theme: Theme,
+               info: RenderInfo):
+    """Shares of a whole: a pie, a ring or a stacked bar per column."""
+    whole, problem, notes = parts.extract(df, spec)
+    info.warnings += notes
+    if whole is None:
+        info.warnings.append(problem)
+        return _no_data(ax, problem)
+    names = whole.names
+    info.series, info.groups = list(names), list(whole.amounts)
+    info.parts = parts.table(whole)
+    if whole.expected is not None:
+        counts = next(iter(whole.amounts.values()))
+        stat, p = parts.goodness(counts, whole.expected)
+        info.omnibus = (parts.TESTS[len(names) > 2], float(stat), float(p))
+        if len(names) > 2 and (whole.expected * counts.sum()).min() < 5:
+            info.warnings.append(tr(
+                "Khi² d'ajustement : un effectif attendu est inférieur à 5, "
+                "le p n'est qu'approché."))
+    colors = _colors(spec, theme, names)
+    small = theme.base_size * 0.9
+    if spec.is_round:
+        _draw_pies(ax, whole, colors, spec, theme, small)
+        return {}, {}
+    for i, amounts in enumerate(whole.amounts.values()):
+        shares = amounts / amounts.sum()
+        bottom = 0.0
+        for name, color, amount, share in zip(names, colors, amounts, shares):
+            ax.bar(i, 100 * share, spec.bar_width, bottom=bottom, color=color,
+                   edgecolor="black" if spec.bar_edge else "none",
+                   linewidth=theme.spine_width if spec.bar_edge else 0,
+                   label=name if i == 0 else None, alpha=spec.alpha, zorder=2)
+            if share >= PART_ROOM and spec.parts_labels != "none":
+                ax.text(i, bottom + 50 * share,
+                        part_label(amount, share, spec.parts_labels),
+                        ha="center", va="center", color=ink_on(color),
+                        fontsize=small, zorder=5)
+            bottom += 100 * share
+    ax.set_xticks(range(len(whole.amounts)), list(whole.amounts))
+    ax.set_xlim(-0.6, len(whole.amounts) - 0.4)
+    ax.set_ylim(0, 100)
+    ax.set_ylabel(tr("Pourcentage (%)"))
+    return {}, {}
+
+
+def room_for_pies(ax, count: int):
+    """The discs, their names and labels; what is left over goes around.
+    Set again after the layout: matplotlib widens these limits to keep the
+    discs round, and would start from the last ones."""
+    low, right = -1.5 if count > 1 else -1.25, PIE_STEP * (count - 1) + 1.25
+    ax.update_datalim([(-1.25, low), (right, 1.25)])
+    ax.margins(0)
+    ax.set_xlim(-1.25, right, auto=True)
+    ax.set_ylim(low, 1.25, auto=True)
+
+
+def _draw_pies(ax, whole, colors, spec: PlotSpec, theme: Theme, small: float):
+    """One pie per column, side by side, from noon and clockwise."""
+    ring = 0.42 if spec.parts_view == "donut" else 1.0
+    many = len(whole.amounts) > 1
+    for i, (column, amounts) in enumerate(whole.amounts.items()):
+        shares, x = amounts / amounts.sum(), PIE_STEP * i
+        wedges = ax.pie(shares, colors=colors, startangle=90,
+                        counterclock=False, center=(x, 0), normalize=True,
+                        wedgeprops=dict(width=ring, edgecolor="white",
+                                        linewidth=theme.linewidth,
+                                        alpha=spec.alpha))[0]
+        for j, share in enumerate(shares):
+            if i == 0:
+                wedges[j].set_label(whole.names[j])
+            if spec.parts_labels == "none" or share <= 0:
+                continue
+            angle = 2 * np.pi * (0.25 - shares[:j].sum() - share / 2)
+            inside = share >= WEDGE_ROOM
+            away = (1 - ring / 2 if ring < 1 else 0.62) if inside else 1.14
+            ax.text(x + away * np.cos(angle), away * np.sin(angle),
+                    part_label(amounts[j], share, spec.parts_labels),
+                    ha="center", va="center", fontsize=small,
+                    color=ink_on(colors[j]) if inside else "#1A1A1A")
+        if many:
+            ax.text(x, -1.32, column, ha="center", va="top",
+                    fontsize=theme.base_size)
+    room_for_pies(ax, len(whole.amounts))
+    # the frame keeps the room it is given and the disc stays round in it: a
+    # frame shrunk to a square would leave the legend out of the layout
+    ax.set_aspect("equal", adjustable="datalim")
+    ax.set_axis_off()
 
 
 def draw_paired(ax, df: pd.DataFrame, spec: PlotSpec, theme: Theme,
@@ -2288,12 +2466,13 @@ DRAWERS = {
     "heatmap": draw_heatmap,
     "roc": draw_roc,
     "volcano": draw_volcano,
+    "parts": draw_parts,
 }
 
 
 #: Plot types whose X axis names categories rather than measuring something.
 CATEGORY_AXES = ("bar", "box", "violin", "contingency", "paired",
-                 "heatmap")
+                 "heatmap", "parts")
 
 #: Share of the space between two ticks a label may take: the rest is air.
 LABEL_ROOM = 0.92
@@ -2583,7 +2762,14 @@ def settle_layout(fig, placed, layout=None):
     to change, the first pass is the only one - most figures, and every
     curve, pay for a single layout as before.
     """
-    layout = layout or (lambda: fig.tight_layout(pad=0.4))
+    lay_out = layout or (lambda: fig.tight_layout(pad=0.4))
+
+    def layout():
+        lay_out()
+        for ax, spec in placed:
+            if spec.is_round and ax.patches:
+                room_for_pies(ax, max(1, len(spec.y)))
+
     layout()
     for _ in range(4):
         if not any([fit_category_labels(ax, spec) for ax, spec in placed]):
@@ -2615,12 +2801,18 @@ def missing_columns(spec: PlotSpec, df: pd.DataFrame) -> tuple[list, list]:
         drawn.append(spec.subgroup)
     extra = [c for c in spec.error_cols if c]
     if spec.uses_summary:
-        extra += [c for c in (spec.summary_err, spec.summary_n) if c]
+        extra += [c for c in (spec.summary_err, spec.summary_n,
+                              spec.summary_low if spec.uses_limits else "")
+                  if c]
     if spec.plot_type == "survival" and spec.event_col:
         extra.append(spec.event_col)
+    if spec.plot_type == "survival" and spec.cox:
+        drawn += [c for c in (*spec.cox_covariates, spec.cox_strata) if c]
     if spec.plot_type == "volcano" and spec.volcano_test == "paired_t" \
             and spec.subgroup and spec.volcano_subject:
         drawn.append(spec.volcano_subject)
+    if spec.plot_type == "parts" and spec.parts_test and spec.parts_expected:
+        extra.append(spec.parts_expected)
     if spec.is_nested:
         drawn.append(spec.stats_pair_by)
     elif spec.stats_pair_by and (spec.stats_enabled
@@ -2715,7 +2907,11 @@ def _draw_into(ax, spec: PlotSpec, df: pd.DataFrame, info: RenderInfo,
             groups = {name: s.stand_in() for name, s
                       in info.summaries.items() if s.testable}
             left_out = [n for n in info.summaries if n not in groups]
-            if left_out:
+            if spec.uses_limits:
+                info.warnings.append(tr(
+                    "Des limites haute et basse ne disent pas le SD : les "
+                    "groupes sont tracés, pas comparés."))
+            elif left_out:
                 info.warnings.append(tr(
                     "Sans SD ou sans effectif, non comparé : {names}").format(
                         names=", ".join(left_out)))
@@ -3198,12 +3394,18 @@ def forget_default_colors(spec: PlotSpec, labels: list[str]):
 def _finish_axes(ax, spec: PlotSpec, theme: Theme, info: RenderInfo):
     if spec.title:
         ax.set_title(spec.title)
+    if spec.is_round:
+        return                          # no axes to finish
+    if spec.is_forest:
+        # the titles and limits of the curves are times and survival
+        spec = replace(spec, log_x=False, log_y=False, xmin=None, xmax=None,
+                       ymin=None, ymax=None, xlabel="", ylabel="")
     if spec.xlabel:
         ax.set_xlabel(spec.xlabel)
     if spec.ylabel:
         ax.set_ylabel(spec.ylabel)
-    if spec.plot_type == "heatmap" and (spec.log_x or spec.log_y):
-        # left over from another type: rows and columns have no logarithm
+    if spec.plot_type in ("heatmap", "parts") and (spec.log_x or spec.log_y):
+        # left over from another type: names and shares have no logarithm
         spec = replace(spec, log_x=False, log_y=False)
     impossible = guards.scale_problem(ax, spec)
     if spec.log_x and "x" not in impossible:
@@ -3247,6 +3449,10 @@ def _finish_legend(ax, spec: PlotSpec, theme: Theme):
         handles, labels = handles[::-1], labels[::-1]
         if loc == "best":
             loc = "outside right"
+    if spec.plot_type == "parts":
+        if not spec.is_round:
+            handles, labels = handles[::-1], labels[::-1]
+        loc = "outside right" if loc == "best" else loc
     if loc == "outside right":
         ax.legend(handles, labels, loc="center left",
                   bbox_to_anchor=(1.02, 0.5), **kwargs)

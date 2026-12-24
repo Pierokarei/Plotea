@@ -109,6 +109,7 @@ need the measurements.
 | Two factors: same ANOVA as with the measurements, unequal sizes included | identity | `test_summary.py::test_two_factors_give_the_same_anova` |
 | t and Welch's t = `scipy.stats.ttest_ind_from_stats` | independent computation | `test_summary.py::test_t_tests_agree_with_scipy_from_the_same_numbers` |
 | SD, SEM and 95 % CI follow from one another | independent computation | `test_summary.py::test_each_error_gives_the_two_others` |
+| Upper and lower limits drawn as they are, with no comparison | behaviour | `test_summary.py::test_limits_are_drawn_as_they_are` |
 | Ranks and pairing refused, with no result shown | behaviour | `test_summary.py::test_what_needs_the_values_is_refused` |
 
 ## Corrections for multiple comparisons
@@ -210,12 +211,19 @@ probably an error on the page, which we could not verify.
 ## Survival
 
 Kaplan-Meier, Greenwood confidence band on the log(−log) scale, log-rank
-test.
+test, Cox regression.
 
 | What is checked | How | Test |
 |---|---|---|
 | The published curve of the 6-MP versus placebo trial (Freireich, *Blood* 1963) | published data | `test_survival.py::test_kaplan_meier_matches_the_published_curve` |
 | The published log-rank of the same trial | published data | `test_survival.py::test_logrank_matches_the_published_value` |
+| Cox regression: coefficients, standard errors and likelihood ratio of the same trial, with sex and white cell count | published R output (BST 222 course, D. Rocke, UC Davis) | `test_cox.py::test_the_leukaemia_trial_as_r_prints_it` |
+| Stratified Cox: intervals, Wald and score tests, concordance, likelihood | published R output | `test_cox.py::test_stratified_by_sex` |
+| Proportional hazards (Grambsch-Therneau), per variable and global = `cox.zph` | published R output | `test_cox.py::test_proportional_hazards_as_cox_zph` |
+| Efron's method: Therneau's example with an exact solution (validation note of `survival`) | published result | `test_cox.py::test_therneaus_example_worked_by_hand` |
+| Score test of two groups = log-rank, without ties | identity | `test_cox.py::test_the_score_test_of_two_groups_is_the_log_rank` |
+| Known effects found, 95 % of the intervals hold them, 5 % false alarms | simulation (400 trials) | `test_cox.py::test_simulated_effects_are_found_and_covered` |
+| No figure where there is none (constant or redundant variable, category without an event) | behaviour | `test_cox.py::test_what_has_no_answer_is_refused` |
 | A censored subject counts neither as a death nor as a survivor | behaviour | `test_survival.py::test_censoring_is_neither_death_nor_survival` |
 
 ## Contingency tables
@@ -231,6 +239,18 @@ CIs, Cramér's V.
 | p = 0.486 for Fisher's lady tasting tea | published data | `test_contingency.py::test_fisher_on_the_lady_tasting_tea` |
 | Yates' correction | independent computation | `test_contingency.py::test_yates_correction_worked_out_by_hand` |
 | Cramér's V | independent computation | `test_contingency.py::test_cramers_v_from_its_definition` |
+
+## Parts of a whole
+
+| What is checked | How | Test |
+|---|---|---|
+| Chi-square goodness of fit: Mendel's 556 peas (1866) against 9 : 3 : 3 : 1, chi-square = 0.470, 3 df, P = 0.925 | published result | `test_parts.py::test_mendels_peas_follow_his_law` |
+| Chi-square and exact binomial test = SciPy, on random tables | independent computation | `test_parts.py::test_the_test_is_scipys` |
+| Confidence interval of a share (Wilson's score) = SciPy, from 0 to 100% | independent computation | `test_parts.py::test_wilsons_interval_is_scipys` |
+| Neither interval nor test on percentages | behaviour | `test_parts.py::test_percentages_get_neither_interval_nor_test` |
+
+On percentages already computed, Plotea gives neither an interval nor a
+test: without the number of subjects, they would mean nothing.
 
 ## Curve fitting and comparison
 

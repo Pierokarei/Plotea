@@ -38,6 +38,7 @@ from .widgets import (
     ColorButton,
     PaletteCombo,
     hint,
+    let_shrink,
     row,
     tag_icon,
 )
@@ -116,6 +117,8 @@ class Inspector(QWidget):
         self._build_fit()
         self._build_auc()
         self._build_stats()
+        for combo in inner.findChildren(QComboBox):
+            let_shrink(combo)
         self.vbox.addStretch(1)
 
         scroll = QScrollArea()
@@ -248,7 +251,11 @@ class Inspector(QWidget):
                 (self.cmb_interp_factor, numeric, True),
                 (self.cmb_auc_subject, numeric, True),
                 (self.cmb_vol_subject, numeric, True),
+                (self.cmb_parts_expected, numeric, True),
+                (self.cmb_cox_ref, [spec.cox_reference]
+                 if spec.cox_reference else [], True),
                 (self.cmb_sum_err, numeric, True),
+                (self.cmb_sum_low, numeric, True),
                 (self.cmb_sum_n, numeric, True),
                 # what the last render found is offered again after it;
                 # until then, the current choice must be there to keep
@@ -273,6 +280,7 @@ class Inspector(QWidget):
             combo.blockSignals(False)
         self.lst_y.set_items(numeric, spec.y, self.missing)
         self.lst_err.set_items(numeric, spec.error_cols, self.missing)
+        self.lst_cox.set_items(numeric, spec.cox_covariates, self.missing)
 
         self._show_bound()
 
@@ -321,6 +329,7 @@ class Inspector(QWidget):
         "survival": "Survie", "contingency": "Contingence",
         "paired": "Avant/après", "bland_altman": "Bland-Altman",
         "heatmap": "Chaleur", "roc": "ROC", "volcano": "Volcan",
+        "parts": "Parties",
     }
     CARD_HEIGHT = 62
 
@@ -423,12 +432,15 @@ class Inspector(QWidget):
         self.cmb_sum_n = self._bind(QComboBox(), "summary_n")
         sec.add_row(tr("Colonne d'écart"), self.cmb_sum_err)
         sec.add_row(tr("Elle contient"), self.cmb_sum_kind)
+        self.cmb_sum_low = self._bind(QComboBox(), "summary_low")
+        sec.add_row(tr("Limite basse"), self.cmb_sum_low)
         sec.add_row(tr("Effectif (n)"), self.cmb_sum_n)
         self.hint_summary = hint(
             tr("Une ligne par groupe : son nom dans « Grouper par », sa "
             "moyenne dans « Valeurs Y ». Avec l'écart et l'effectif, les "
             "tests t, l'ANOVA et Dunnett donnent les mêmes résultats "
-            "qu'avec les mesures."))
+            "qu'avec les mesures. Des limites haute et basse se tracent, "
+            "sans test."))
         sec.add_widget(self.hint_summary)
         self.hint_counts = hint(
             tr("Effectifs déjà comptés : une ligne par groupe, cochez une "
@@ -787,6 +799,7 @@ class Inspector(QWidget):
         self._build_heatmap_rows(sec)
         self._build_roc_rows(sec)
         self._build_volcano_rows(sec)
+        self._build_parts_rows(sec)
 
     def _build_roc_rows(self, sec):
         self.cmb_roc_positive = self._bind(QComboBox(), "roc_positive")
@@ -802,6 +815,34 @@ class Inspector(QWidget):
                "dans Prism, deux colonnes de valeurs : les sains, puis les "
                "malades. Le sens du marqueur est trouvé seul."))
         sec.add_widget(self.hint_roc)
+
+    def _build_parts_rows(self, sec):
+        self.cmb_parts_view = self._bind(QComboBox(), "parts_view")
+        self.fill(self.cmb_parts_view, enums.PARTS_VIEW)
+        sec.add_row(tr("Présentation"), self.cmb_parts_view)
+        self.cmb_parts_labels = self._bind(QComboBox(), "parts_labels")
+        self.fill(self.cmb_parts_labels, enums.PARTS_LABELS)
+        sec.add_row(tr("Écrit sur les parts"), self.cmb_parts_labels)
+        self.chk_parts_counts = self._bind(
+            QCheckBox(tr("Ce sont des effectifs")), "parts_counts")
+        sec.add_row(tr("Valeurs"), self.chk_parts_counts)
+        self.chk_parts_test = self._bind(
+            QCheckBox(tr("Comparer à une répartition")), "parts_test")
+        sec.add_row(tr("Test"), self.chk_parts_test)
+        self.cmb_parts_expected = self._bind(QComboBox(), "parts_expected")
+        sec.add_row(tr("Attendu"), self.cmb_parts_expected)
+        self.hint_parts = hint(
+            tr("Une ligne par partie : son nom dans « Grouper par », sa "
+               "valeur dans « Valeurs Y » ; plusieurs colonnes cochées font "
+               "autant de graphiques. Sans valeur, les lignes sont comptées. "
+               "Des sujets comptés, et non des pourcentages, donnent un "
+               "intervalle de confiance et un test : khi² d'ajustement, ou "
+               "test binomial pour deux parties. « Attendu » nomme la "
+               "colonne de la théorie (9, 3, 3, 1...) ; vide, les parts sont "
+               "supposées égales."))
+        sec.add_widget(self.hint_parts)
+        self.parts_rows = (self.cmb_parts_view, self.cmb_parts_labels,
+                           self.chk_parts_counts, self.chk_parts_test)
 
     def _build_volcano_rows(self, sec):
         self.cmb_vol_test = self._bind(QComboBox(), "volcano_test")
@@ -878,6 +919,29 @@ class Inspector(QWidget):
         self.chk_censors = self._bind(
             QCheckBox(tr("Marquer les censures")), "show_censors")
         self.r_censors = sec.add_row(tr("Censures"), self.chk_censors)
+        self.chk_cox = self._bind(QCheckBox(tr("Régression de Cox")), "cox")
+        sec.add_row(tr("Modèle"), self.chk_cox)
+        self.lst_cox = self._bind(CheckList(), "cox_covariates")
+        self.lst_cox.setMaximumHeight(130)
+        sec.add_row(tr("Covariables"), self.lst_cox)
+        self.cmb_cox_ref = self._bind(QComboBox(), "cox_reference")
+        sec.add_row(tr("Référence"), self.cmb_cox_ref)
+        self.cmb_cox_strata = self._bind(QComboBox(), "cox_strata")
+        sec.add_row(tr("Stratifier par"), self.cmb_cox_strata)
+        self.cmb_surv_view = self._bind(QComboBox(), "survival_view")
+        self.fill(self.cmb_surv_view, enums.SURVIVAL_VIEW)
+        sec.add_row(tr("Tracer"), self.cmb_surv_view)
+        self.hint_cox = hint(
+            tr("Le rapport de risques du groupe, à covariables égales : "
+               "au-dessus de 1, l'événement survient plus vite. Cochez ce qui "
+               "peut aussi peser sur la survie (âge, stade, sexe) ; un "
+               "nombre compte par unité, un texte par catégorie. Si l'effet "
+               "d'une variable change avec le temps, Plotea le signale : "
+               "« Stratifier par » lui donne alors un risque de base par "
+               "catégorie."))
+        sec.add_widget(self.hint_cox)
+        self.cox_rows = (self.lst_cox, self.cmb_cox_ref, self.cmb_cox_strata,
+                         self.cmb_surv_view)
 
     def _build_fit(self):
         sec = self._add(CollapsibleSection(tr("Ajustement de courbe"), False))
@@ -1102,6 +1166,10 @@ class Inspector(QWidget):
         """Offer the two classes the last ROC render found."""
         self._offer(self.cmb_roc_positive, self.spec.roc_positive, classes)
 
+    def set_cox_groups(self, groups: list[str]):
+        """Offer the groups the last survival plot found as reference."""
+        self._offer(self.cmb_cox_ref, self.spec.cox_reference, groups)
+
     def set_conditions(self, conditions: list[str]):
         """Offer the two conditions the last volcano plot compared."""
         self._offer(self.cmb_vol_ref, self.spec.volcano_ref, conditions)
@@ -1153,6 +1221,17 @@ class Inspector(QWidget):
         self.hint_roc.setVisible(t == "roc")
         for widget in self.volcano_rows:
             self._set_row_visible(widget, t == "volcano")
+        self._set_row_visible(self.chk_cox, t == "survival")
+        modelled = t == "survival" and self.spec.cox
+        for widget in self.cox_rows:
+            self._set_row_visible(widget, modelled)
+        self.hint_cox.setVisible(modelled)
+        for widget in self.parts_rows:
+            self._set_row_visible(widget, t == "parts")
+        self.hint_parts.setVisible(t == "parts")
+        self.chk_parts_counts.setEnabled(bool(self.spec.y))
+        self._set_row_visible(self.cmb_parts_expected,
+                              t == "parts" and self.spec.parts_test)
         self._set_row_visible(
             self.cmb_vol_subject, t == "volcano" and bool(self.spec.subgroup)
             and self.spec.volcano_test == "paired_t")
@@ -1169,6 +1248,7 @@ class Inspector(QWidget):
         bars = t == "bar"
         self.chk_summary.setVisible(
             bars or ((cat or hist) and self.spec.summary))
+        self._set_row_visible(self.cmb_sum_low, self.spec.uses_limits)
         for widget in (self.cmb_sum_err, self.cmb_sum_kind, self.cmb_sum_n,
                        self.hint_summary):
             shown = bars and self.spec.summary
@@ -1249,7 +1329,8 @@ class Inspector(QWidget):
             self._set_row_visible(w, t == "box")
         for w in (self.r_vinner, self.r_vside, self.r_vbw):
             self._set_row_visible(w, t == "violin")
-        self._set_row_visible(self.r_barw, t in ("bar", "contingency"))
+        self._set_row_visible(self.r_barw, t in ("bar", "contingency")
+                              or t == "parts" and not self.spec.is_round)
         self._set_row_visible(self.r_baredge, t in (
             "bar", "contingency", "box", "violin"))
         self.chk_baredge.setVisible(t in ("bar", "contingency"))

@@ -50,6 +50,8 @@ PHRASES = {
                          "was made from them and the sample sizes."),
         "given_sd": "standard deviations", "given_sem": "SEMs",
         "given_ci95": "95% confidence intervals",
+        "given_limits": "upper and lower limits",
+        "limits": "the limits entered",
         "n_each": " (n = {n} per group).",
         "n_range": " (n = {low}-{high} per group).",
         "sem": "SEM", "sd": "SD", "ci95": "95% confidence interval",
@@ -84,6 +86,18 @@ PHRASES = {
                              "Fisher's transformation (variance of Bonett "
                              "and Wright)"),
         "corr_exact": "; its P value is exact (all permutations)",
+        "parts": "{what} are shown as percentages of their total",
+        "parts_n": " (n = {n})",
+        "parts_ci": (", with 95% confidence intervals from Wilson's score "
+                     "method"),
+        "parts_chi2": ("The observed distribution was compared with {theory} "
+                       "by a chi-square goodness-of-fit test (chi-square = "
+                       "{stat}, {df} degrees of freedom, P = {p})."),
+        "parts_binomial": ("The observed distribution was compared with "
+                           "{theory} by an exact two-tailed binomial test "
+                           "(P = {p})."),
+        "parts_equal": "equal shares",
+        "parts_expected": "the expected one ({shares})",
         "volcano": ("Each of the {rows} rows was compared between {a} and "
                     "{b} with {test}{n}. {corrected}"),
         "volcano_adjusted": ("P values were adjusted for the number of tests "
@@ -142,6 +156,13 @@ PHRASES = {
         "logrank_pairs": ("Pairs of groups were compared with log-rank tests "
                           "and the P values adjusted with the {method} "
                           "method."),
+        "cox": ("Hazard ratios were estimated by Cox proportional hazards "
+                "regression on {variables} ({n} subjects, {events} events; "
+                "Efron's method for ties), with Wald 95% confidence "
+                "intervals{strata}."),
+        "cox_strata": ", stratified by {name}",
+        "cox_ph": ("The proportional hazards assumption was examined with "
+                   "the Grambsch-Therneau test (global P = {p})."),
         "ct_display_percent": ("Bars show the percentage of each outcome "
                                "within each group"),
         "ct_display_counts": "Bars show the number of subjects per outcome",
@@ -280,6 +301,8 @@ PHRASES = {
                          "partir d'eux et des effectifs."),
         "given_sd": "écarts-types", "given_sem": "SEM",
         "given_ci95": "intervalles de confiance à 95 %",
+        "given_limits": "limites haute et basse",
+        "limits": "limites saisies",
         "n_each": " (n = {n} par groupe).",
         "n_range": " (n = {low} à {high} par groupe).",
         "sem": "SEM", "sd": "SD", "ci95": "intervalle de confiance à 95 %",
@@ -316,6 +339,18 @@ PHRASES = {
                              "Bonett et Wright)"),
         "corr_exact": (" ; sa valeur de p est exacte (toutes les "
                        "permutations)"),
+        "parts": "{what} : parts en pourcentage du total",
+        "parts_n": " (n = {n})",
+        "parts_ci": (", avec leurs intervalles de confiance à 95 % (méthode "
+                     "de Wilson)"),
+        "parts_chi2": ("La répartition observée a été comparée à {theory} par "
+                       "un test du khi² d'ajustement (khi² = {stat}, {df} "
+                       "degrés de liberté, p = {p})."),
+        "parts_binomial": ("La répartition observée a été comparée à "
+                           "{theory} par un test binomial exact bilatéral "
+                           "(p = {p})."),
+        "parts_equal": "des parts égales",
+        "parts_expected": "la répartition attendue ({shares})",
         "volcano": ("Chacune des {rows} lignes a été comparée entre {a} et "
                     "{b} par {test}{n}. {corrected}"),
         "volcano_adjusted": ("Les valeurs de p ont été ajustées pour le "
@@ -381,6 +416,14 @@ PHRASES = {
         "logrank_pairs": ("Les paires de groupes ont été comparées par des "
                           "tests du log-rank, les valeurs de p étant "
                           "ajustées par la méthode de {method}."),
+        "cox": ("Les rapports de risques ont été estimés par une régression "
+                "de Cox à risques proportionnels sur {variables} ({n} "
+                "sujets, {events} événements ; ex æquo traités par la "
+                "méthode d'Efron), avec leurs intervalles de confiance à "
+                "95 % de Wald{strata}."),
+        "cox_strata": ", en stratifiant par {name}",
+        "cox_ph": ("L'hypothèse des risques proportionnels a été examinée par "
+                   "le test de Grambsch et Therneau (p global = {p})."),
         "ct_display_percent": ("Les barres montrent le pourcentage de chaque "
                                "issue au sein de chaque groupe"),
         "ct_display_counts": ("Les barres montrent le nombre de sujets par "
@@ -769,13 +812,23 @@ def _categorical(spec, info, say, tests, language) -> list[str]:
     return out
 
 
-def _survival(spec, info, say) -> list[str]:
+def _survival(spec, info, say, language) -> list[str]:
     text = say["km"] + (say["km_ci"] if spec.survival_ci else "")
     sizes = _sizes(info.descriptives)
     events = _sizes(info.descriptives, "Événements")
     if sizes:
         text += say["km_n"].format(n=sum(sizes), events=sum(events))[:-1]
-    out = [text + (say["km_censor"] if spec.show_censors else ".")]
+    out = [] if spec.is_forest else [
+        text + (say["km_censor"] if spec.show_censors else ".")]
+    if info.cox:
+        fitted = info.cox.fit
+        whole = fitted.drift(list(range(fitted.beta.size)))[1]
+        out += [say["cox"].format(
+            variables=_join([t.name for t in info.cox.terms], say["and"]),
+            n=fitted.n, events=fitted.events,
+            strata=say["cox_strata"].format(name=info.cox.strata)
+            if info.cox.strata else ""),
+            say["cox_ph"].format(p=_number(float(f"{whole:.3g}"), language))]
     if spec.stats_enabled and info.omnibus:
         out.append(say["logrank"])
         if len(info.comparisons) > 1 and spec.stats_correction in CORRECTED:
@@ -902,6 +955,30 @@ def _roc(spec, info, say) -> list[str]:
     return out
 
 
+def _parts(spec, info, say, language) -> list[str]:
+    rows = info.parts
+    if not rows:
+        return []
+    counted = "Effectif" in rows[0]
+    total = sum(r["Effectif"] for r in rows) if counted else 0
+    lead = say["parts"].format(what=_join(
+        list(spec.y) or [spec.group], say["and"]))
+    if counted and len(info.groups) == 1:
+        lead += say["parts_n"].format(n=total)
+    out = [lead + (say["parts_ci"] if counted else "") + "."]
+    if info.omnibus:
+        _name, stat, p = info.omnibus
+        theory = say["parts_expected"].format(shares=" : ".join(
+            _number(round(100 * r["Attendu"] / total, 2), language) + " %"
+            for r in rows)) if spec.parts_expected else say["parts_equal"]
+        out.append(say["parts_binomial" if len(rows) == 2 else
+                       "parts_chi2"].format(
+            theory=theory, df=len(rows) - 1, p=_number(
+                float(f"{p:.3g}"), language),
+            stat=_number(float(f"{stat:.4g}"), language)))
+    return out
+
+
 def _volcano(spec, info, say, tests) -> list[str]:
     found = info.volcano
     if not found or not found["tested"]:
@@ -932,7 +1009,7 @@ def methods_text(spec, info, language: str = "en") -> str:
     if spec.plot_type in ("bar", "box", "violin", "paired"):
         sentences = _categorical(spec, info, say, tests, language)
     elif spec.plot_type == "survival":
-        sentences = _survival(spec, info, say)
+        sentences = _survival(spec, info, say, language)
     elif spec.plot_type == "contingency":
         sentences = _contingency(spec, info, say)
     elif spec.plot_type == "bland_altman":
@@ -943,6 +1020,8 @@ def methods_text(spec, info, language: str = "en") -> str:
         sentences = _xy(spec, info, say, language)
     elif spec.plot_type == "roc":
         sentences = _roc(spec, info, say)
+    elif spec.plot_type == "parts":
+        sentences = _parts(spec, info, say, language)
     elif spec.plot_type == "volcano":
         sentences = _volcano(spec, info, say, tests)
     else:

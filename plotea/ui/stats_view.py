@@ -137,6 +137,8 @@ class StatsPanel(QWidget):
         self.roc = _table()
         self.correlation = _table()
         self.multiple = _table()
+        self.parts = _table()
+        self.cox = _table()
         self.tabs.addTab(self.desc, tr("Descriptives"))
         self.tabs.addTab(self._build_tests(), tr("Comparaisons"))
         self.tabs.addTab(self.anova, tr("ANOVA 2 facteurs"))
@@ -147,6 +149,8 @@ class StatsPanel(QWidget):
         self.tabs.addTab(self.roc, tr("ROC"))
         self.tabs.addTab(self.correlation, tr("Corrélation"))
         self.tabs.addTab(self.multiple, tr("Tests multiples"))
+        self.tabs.addTab(self.parts, tr("Parties"))
+        self.tabs.addTab(self.cox, tr("Cox"))
         self.tabs.addTab(self.outliers, tr("Aberrantes"))
         self.tabs.addTab(self.effects, tr("Effets"))
         self.tabs.addTab(self._build_methods(), tr("Méthodes"))
@@ -189,13 +193,15 @@ class StatsPanel(QWidget):
         self._roc_rows: list[dict] = []
         self._correlation_rows: list[dict] = []
         self._multiple_rows: list[dict] = []
+        self._part_rows: list[dict] = []
+        self._cox_rows: list[dict] = []
         self._info, self._spec = None, None
         self.tabs.setTabVisible(2, False)
         self.tabs.setTabVisible(self.tabs.indexOf(self.effects), False)
         self.tabs.setTabVisible(self.tabs.indexOf(self.assay), False)
         self.tabs.setTabVisible(self.tabs.indexOf(self.areas), False)
         for table in (self.roc, self.correlation, self.multiple,
-                      self.estimates):
+                      self.estimates, self.parts, self.cox):
             self.tabs.setTabVisible(self.tabs.indexOf(table), False)
 
     # ------------------------------------------------------------------
@@ -324,6 +330,14 @@ class StatsPanel(QWidget):
         _fill(self.correlation, self._correlation_rows, highlight="p")
         self.tabs.setTabVisible(self.tabs.indexOf(self.correlation),
                                 bool(self._correlation_rows))
+        self._part_rows = list(info.parts)
+        _fill(self.parts, self._part_rows)
+        self.tabs.setTabVisible(self.tabs.indexOf(self.parts),
+                                bool(self._part_rows))
+        self._cox_rows = results.cox_rows(info)
+        _fill(self.cox, self._cox_rows, highlight="p")
+        self.tabs.setTabVisible(self.tabs.indexOf(self.cox),
+                                bool(self._cox_rows))
         self._multiple_rows = list(info.multiple)
         _fill(self.multiple, self._multiple_rows, highlight="p ajusté")
         self.tabs.setTabVisible(self.tabs.indexOf(self.multiple),
@@ -362,7 +376,9 @@ class StatsPanel(QWidget):
                 id(self.areas): self._area_rows,
                 id(self.roc): self._roc_rows,
                 id(self.correlation): self._correlation_rows,
-                id(self.multiple): self._multiple_rows}.get(
+                id(self.multiple): self._multiple_rows,
+                id(self.parts): self._part_rows,
+                id(self.cox): self._cox_rows}.get(
                     id(self.tabs.currentWidget()), [])
 
     def copy_current(self):

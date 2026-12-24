@@ -32,9 +32,9 @@ _OWN_FIELDS = {"name", "dataset", "per_table", "dpi_preview", "notes"}
 #: start out as a column's name.
 COLUMN_FIELDS = ("x", "group", "subgroup", "event_col", "stats_pair_by",
                  "interp_label", "interp_factor", "auc_subject",
-                 "volcano_subject",
-                 "summary_err", "summary_n")
-COLUMN_LISTS = ("y", "error_cols")
+                 "volcano_subject", "parts_expected", "cox_strata",
+                 "summary_err", "summary_low", "summary_n")
+COLUMN_LISTS = ("y", "error_cols", "cox_covariates")
 _NAMED_AFTER_COLUMNS = ("xlabel", "ylabel", "legend_title", "fit_compare",
                         "roc_positive", "volcano_ref")
 
@@ -143,7 +143,8 @@ class PlotSpec:
     # one row per group: Y holds its mean, these its error and its size
     summary: bool = False
     summary_err: str = ""
-    summary_kind: str = "sd"         # sd / sem / ci95 (half-width)
+    summary_kind: str = "sd"         # sd / sem / ci95 (half-width) / limits
+    summary_low: str = ""            # limits: summary_err is the upper one
     summary_n: str = ""
 
     # -- distribution options ---------------------------------------------
@@ -164,7 +165,18 @@ class PlotSpec:
     survival_ci: bool = False         # 95 % band around the curve
     show_censors: bool = True         # ticks where follow-up stopped
 
+    cox: bool = False                 # survival explained by variables
+    cox_covariates: list[str] = field(default_factory=list)
+    cox_strata: str = ""              # a baseline hazard for each of these
+    cox_reference: str = ""           # group the others are compared with
+    survival_view: str = "curves"     # curves / forest
+
     contingency_view: str = "percent"   # percent / stacked / grouped
+    parts_view: str = "pie"             # pie / donut / bar
+    parts_labels: str = "percent"       # percent / value / both / none
+    parts_counts: bool = False          # subjects counted: intervals, test
+    parts_test: bool = False            # against `parts_expected`
+    parts_expected: str = ""            # "" : equal parts
     ba_view: str = "difference"         # Bland-Altman: difference / percent
     ba_ci: bool = False                 # CIs of the bias and of the limits
     heat_values: str = "values"         # values / z_rows / z_columns / corr.
@@ -356,6 +368,11 @@ class PlotSpec:
         return self.summary and self.plot_type == "bar"
 
     @property
+    def uses_limits(self) -> bool:
+        """These means come with an upper and a lower limit, not an SD."""
+        return self.uses_summary and self.summary_kind == "limits"
+
+    @property
     def says_nested(self) -> bool:
         """Several measures of each subject, by what was declared or asked:
         a before-after plot says by itself that it is not so."""
@@ -378,8 +395,18 @@ class PlotSpec:
         return self.plot_type == "survival"
 
     @property
+    def is_forest(self) -> bool:
+        """The hazard ratios of a Cox model rather than survival curves."""
+        return self.is_survival and self.cox and self.survival_view == "forest"
+
+    @property
     def is_contingency(self) -> bool:
         return self.plot_type == "contingency"
+
+    @property
+    def is_round(self) -> bool:
+        """A pie or a ring: no axes."""
+        return self.plot_type == "parts" and self.parts_view != "bar"
 
     def series_names(self) -> list[str]:
         return list(self.y)

@@ -142,7 +142,8 @@ def shapes(ax, spec) -> dict:
     bands, dots = [], []
     for item in ax.collections:
         if isinstance(item, LineCollection):
-            lines += [np.asarray(s) for s in item.get_segments()]
+            lines += [np.asarray(s).reshape(-1, 2)
+                      for s in item.get_segments()]
         elif isinstance(item, PolyCollection):
             bands += [p.vertices for p in item.get_paths()]
         elif spec.plot_type in ("scatter", "bland_altman", "roc"):
@@ -178,11 +179,12 @@ def same_picture(ours: Figure, theirs: Figure, spec, texts=True):
     for what in ("get_xlabel", "get_ylabel", "get_title", "get_xscale",
                  "get_yscale"):
         assert getattr(a, what)() == getattr(b, what)(), what
-    span = np.ptp(a.get_ylim())
-    np.testing.assert_allclose(b.get_ylim(), a.get_ylim(),
-                               atol=0.04 * abs(span))
-    np.testing.assert_allclose(b.get_xlim(), a.get_xlim(),
-                               atol=0.02 * abs(np.ptp(a.get_xlim())))
+    if not spec.is_round:            # those of a pie follow the room left
+        span = np.ptp(a.get_ylim())
+        np.testing.assert_allclose(b.get_ylim(), a.get_ylim(),
+                                   atol=0.04 * abs(span))
+        np.testing.assert_allclose(b.get_xlim(), a.get_xlim(),
+                                   atol=0.02 * abs(np.ptp(a.get_xlim())))
     if spec.plot_type in plotting.CATEGORY_AXES:
         axis = "yaxis" if spec.lies_flat else "xaxis"
         assert [t.get_text() for t in getattr(b, axis).get_ticklabels()] == \
@@ -369,6 +371,25 @@ def test_mixed_model_on_two_factors(repeated):
 @pytest.mark.parametrize("shown", ["sd", "sem", "ci95", "none"])
 def test_means_already_computed(kind, shown):
     spec, df = example("reported", summary_kind=kind, error_type=shown)
+    run(spec, df)
+
+
+@pytest.mark.parametrize("two", [False, True])
+@pytest.mark.parametrize("way", ["up", "both"])
+def test_limits_already_computed(two, way):
+    df = pd.DataFrame({"G": list("abab"), "S": list("uuvv"),
+                       "M": [5., 7, 6, 9], "H": [6., 9, 8, 9.5],
+                       "B": [4.5, 3, 5, 10]})
+    spec = PlotSpec(name="l", plot_type="bar", group="G", y=["M"],
+                    subgroup="S" if two else "", summary=True,
+                    summary_err="H", summary_low="B", summary_kind="limits",
+                    error_direction=way, stats_enabled=True)
+    run(spec, df if two else df[:2])
+
+
+@pytest.mark.parametrize("way", ["up", "both"])
+def test_two_factors_with_their_extremes(way):
+    spec, df = example("two_factor", error_type="minmax", error_direction=way)
     run(spec, df)
 
 
@@ -590,6 +611,44 @@ def test_roc():
     spec, df = example("diagnostic")
     one = PlotSpec(**{**spec.to_dict(), "y": spec.y[:1]})
     run(one, df, needs=["AUC", "cutoff"])
+
+
+@pytest.mark.parametrize("view", ["curves", "forest"])
+@pytest.mark.parametrize("settings", [
+    {}, {"cox_covariates": []}, {"cox_strata": "Stade", "title": "T"},
+    {"group": "", "xmax": 30.0}], ids=str)
+def test_cox_regression(view, settings):
+    run(*example("cohort", survival_view=view, **settings))
+
+
+def test_cox_with_words_gaps_and_ties():
+    rng = np.random.default_rng(2)
+    df = pd.DataFrame({
+        "t": rng.integers(1, 9, 80).astype(float),
+        "e": rng.choice(["oui", "non"], 80), "g": rng.choice([1, 2, 3], 80),
+        "s": rng.choice(["a b", "c'd", None], 80), "z": rng.normal(size=80)})
+    df.loc[[3, 9], "z"] = np.nan
+    df.loc[5, "t"] = np.nan
+    run(PlotSpec(name="p", plot_type="survival", x="t", event_col="e",
+                 group="g", cox=True, cox_covariates=["s", "z"],
+                 cox_reference="2"), df)
+
+
+@pytest.mark.parametrize("view", ["pie", "donut", "bar"])
+@pytest.mark.parametrize("settings", [
+    {}, {"parts_labels": "both", "parts_expected": "", "title": "Pois"},
+    {"parts_counts": False, "parts_test": False, "parts_labels": "none"},
+    {"y": ["Nombre de pois", "Attendu"], "parts_test": False,
+     "parts_labels": "value", "xlabel": "x"}, {"y": []}], ids=str)
+def test_parts_of_a_whole(view, settings):
+    run(*example("peas", parts_view=view, **settings))
+
+
+def test_two_parts_and_rows_that_add_up():
+    df = pd.DataFrame({"s": ["m", "f", "m", None, "f"],
+                       "n": [3, 9, 4, 5, np.nan], "t": [1, 2, 1, 1, 0]})
+    run(PlotSpec(name="p", plot_type="parts", group="s", y=["n"],
+                 parts_counts=True, parts_test=True, parts_expected="t"), df)
 
 
 @pytest.mark.parametrize("settings", [
@@ -842,7 +901,8 @@ TRAP = "1\n'\"\"\"); trapped() #\\"
 @pytest.mark.parametrize("name", ["viability", "two_factor", "reported",
                                   "expression", "correlation", "survival",
                                   "response", "paired", "agreement",
-                                  "heatmap", "diagnostic", "proteome",
+                                  "heatmap", "diagnostic", "proteome", "peas",
+                                  "cohort",
                                   "glucose_tolerance", "standard_curve"])
 def test_a_project_cannot_slip_code_in(name):
     """A setting holding code stays a text, or stops the export."""

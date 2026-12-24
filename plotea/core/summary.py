@@ -39,6 +39,8 @@ class Summary:
     sd: float = NAN
     sem: float = NAN
     ci95: float = NAN            # half-width
+    low: float = NAN             # the limits, when that is what was given
+    high: float = NAN
     n: int = 0                   # 0: not known
 
     @classmethod
@@ -57,11 +59,29 @@ class Summary:
                      "ci95": float(sem * t975(size)), **known}
         return cls(mean, n=size, **known)
 
+    @classmethod
+    def within(cls, mean: float, low: float, high: float, n: float
+               ) -> "Summary":
+        """From two limits, whose meaning is not known - a range, quartiles,
+        a confidence interval: no SD can be had from them, and no test."""
+        size = int(round(n)) if valid_size(n) else 0
+        if not low <= mean <= high:           # or one of them is missing
+            low = high = NAN
+        return cls(float(mean), low=float(low), high=float(high), n=size)
+
     @property
     def testable(self) -> bool:
         return 2 <= self.n <= MAX_N and np.isfinite(self.sd)
 
+    def reach(self, kind: str) -> tuple[float, float]:
+        """What the error bar shows, below and above the mean."""
+        if kind == "limits":
+            return self.mean - self.low, self.high - self.mean
+        return self.error(kind), self.error(kind)
+
     def error(self, kind: str) -> float:
+        if kind == "limits":
+            return self.high - self.mean
         return getattr(self, kind) if kind in ("sd", "sem", "ci95") else NAN
 
     def stand_in(self) -> np.ndarray:
@@ -76,6 +96,10 @@ def valid_size(n: float) -> bool:
 
 def describe(groups: dict[str, Summary]) -> list[dict]:
     """The descriptive table: what is known, and no median made up."""
+    if any(np.isfinite(s.high) for s in groups.values()):
+        return [{"Groupe": name, "n": s.n or NAN, "Moyenne": s.mean,
+                 "Limite basse": s.low, "Limite haute": s.high}
+                for name, s in groups.items()]
     return [{"Groupe": name, "n": s.n or NAN, "Moyenne": s.mean,
              "SD": s.sd, "SEM": s.sem, "IC95 bas": s.mean - s.ci95,
              "IC95 haut": s.mean + s.ci95} for name, s in groups.items()]
@@ -89,6 +113,12 @@ _ERRORS = {"sd": {"sd", "ecart type", "std", "std dev", "stdev",
                   "standard deviation"},
            "sem": {"sem", "se", "esm", "erreur type", "erreur standard",
                    "standard error", "std error"}}
+_LIMITS = ({"limite haute", "limite superieure", "borne haute",
+            "borne superieure", "upper limit", "upper", "haut", "ic95 haut",
+            "upper 95 ci", "high"},
+           {"limite basse", "limite inferieure", "borne basse",
+            "borne inferieure", "lower limit", "lower", "bas", "ic95 bas",
+            "lower 95 ci", "low"})
 _SIZE = {"n", "effectif", "effectifs"}
 
 
@@ -111,10 +141,17 @@ def guess(df: pd.DataFrame) -> dict:
     plain = {c: _plain(c) for c in numeric}
     kind, error = next(((k, c) for k, words in _ERRORS.items()
                         for c in numeric if plain[c] in words), ("", None))
+    low = None
+    if error is None:
+        error, low = (next((c for c in numeric if plain[c] in words), None)
+                      for words in _LIMITS)
+        kind = "limits"
+        if low is None:
+            return {}
     if error is None or not names:
         return {}
     size = next((c for c in numeric if plain[c] in _SIZE), None)
-    others = [c for c in numeric if c not in (error, size)]
+    others = [c for c in numeric if c not in (error, low, size)]
     mean = next((c for c in others if plain[c] in _MEAN),
                 others[0] if len(others) == 1 else None)
     if mean is None:
@@ -126,6 +163,6 @@ def guess(df: pd.DataFrame) -> dict:
             return {"summary": True, "group": str(factors[0]),
                     "subgroup": str(factors[1]) if len(factors) > 1 else "",
                     "y": [str(mean)], "summary_err": str(error),
-                    "summary_kind": kind,
+                    "summary_kind": kind, "summary_low": str(low or ""),
                     "summary_n": "" if size is None else str(size)}
     return {}

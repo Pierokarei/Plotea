@@ -40,6 +40,7 @@ from ..core.dataset import empty_dataset
 from ..core.history import Snapshot
 from ..core.multiple import condition_of
 from ..core.panel import Panel
+from ..core.parts import looks_counted
 from ..core.plotspec import PlotSpec
 from ..core.project import Project, config_dir
 from ..core.themes import THEMES
@@ -725,6 +726,8 @@ class MainWindow(QMainWindow):
         categorical = ds.categorical_columns()
         spec.error_cols = []
         spec.summary, spec.summary_err, spec.summary_n = False, "", ""
+        spec.summary_low = spec.cox_strata = spec.cox_reference = ""
+        spec.cox_covariates = []
         if spec.plot_type == "contingency":
             self._map_contingency(spec, ds)
             return
@@ -739,6 +742,9 @@ class MainWindow(QMainWindow):
             return
         if spec.plot_type == "volcano":
             self._map_volcano(spec, ds)
+            return
+        if spec.plot_type == "parts":
+            self._map_parts(spec, ds)
             return
         if spec.plot_type in ("paired", "bland_altman"):
             self._map_paired(spec, ds)
@@ -873,6 +879,18 @@ class MainWindow(QMainWindow):
             spec.group = categorical[0] if categorical else ""
             spec.subgroup, spec.y = "", numeric
 
+    def _map_parts(self, spec: PlotSpec, ds):
+        """A text naming the parts and their amounts - or, when names come
+        back row after row without a number, subjects to be counted."""
+        numeric = [c for c in ds.numeric_columns()
+                   if not self._numbering(ds, c)]
+        categorical = ds.categorical_columns()
+        spec.group = categorical[0] if categorical else ""
+        spec.subgroup, spec.y = "", numeric[:1]
+        spec.xlabel = spec.ylabel = spec.parts_expected = ""
+        spec.parts_counts = bool(numeric) and looks_counted(
+            ds.df[numeric[0]])
+
     @staticmethod
     def _map_heatmap(spec: PlotSpec, ds):
         """Rows named by a text column, every numeric column a column - or,
@@ -924,7 +942,7 @@ class MainWindow(QMainWindow):
             setattr(spec, field, value)
         if found:
             spec.xlabel, spec.ylabel = spec.group, spec.y[0]
-            if not spec.summary_n:
+            if not spec.summary_n and not spec.uses_limits:
                 spec.error_type = spec.summary_kind  # all that can be drawn
         return bool(found)
 
@@ -965,8 +983,8 @@ class MainWindow(QMainWindow):
                    or (not needs_x and spec.group and spec.group not in cols)
                    or (spec.subgroup and spec.subgroup not in cols)
                    or (plot_type == "bar" and spec.summary
-                       and not {spec.summary_err, spec.summary_n} - {""}
-                       <= cols))
+                       and not {spec.summary_err, spec.summary_low,
+                                spec.summary_n} - {""} <= cols))
         if plot_type == "roc":
             # a two-class status column and markers, or two columns
             if spec.group:
@@ -991,6 +1009,8 @@ class MainWindow(QMainWindow):
             else:
                 invalid = not (set(spec.y) <= cols and len(
                     {condition_of(c) for c in spec.y}) == 2)
+        if plot_type == "parts":
+            invalid = spec.group not in cols or not set(spec.y) <= cols
         if plot_type == "heatmap" and ds is not None:
             # numbers to show: checked columns, or a long table's two texts
             long = (spec.group in cols and spec.subgroup in cols
@@ -1606,6 +1626,8 @@ class MainWindow(QMainWindow):
         self.inspector.set_group_labels([str(g) for g in info.groups])
         if spec.plot_type == "roc":
             self.inspector.set_roc_classes(list(info.roc_classes))
+        if spec.plot_type == "survival" and spec.group:
+            self.inspector.set_cox_groups([str(g) for g in info.groups])
         if spec.plot_type == "volcano" and info.volcano:
             self.inspector.set_conditions(list(info.volcano["conditions"]))
         self.stats_panel.update_from(info, spec)

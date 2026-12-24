@@ -8,6 +8,7 @@ from it. Every plot the import proposes must also render without a warning:
 a plot that opens onto an error would be worse than no plot.
 """
 import os
+import xml.etree.ElementTree as ET
 
 import numpy as np
 import pandas as pd
@@ -178,9 +179,20 @@ def test_the_example_shipped_with_prism():
 # --------------------------------------------------------------------------
 # Tables Plotea cannot plot yet, and files it cannot read
 # --------------------------------------------------------------------------
-def test_unplotted_tables_are_imported_and_said_so():
-    name, kind = "parts_of_whole.pzfx", "parties d'un tout"
-    result = prism(name)
+def many_variables(folder) -> str:
+    """A table Plotea has no plot for."""
+    with open(os.path.join(DATA, "parts_of_whole.pzfx"),
+              encoding="utf-8") as handle:
+        text = handle.read()
+    path = folder / "many.pzfx"
+    path.write_text(text.replace('"PartsOfWhole"', '"MultipleVariables"'),
+                    encoding="utf-8")
+    return str(path)
+
+
+def test_unplotted_tables_are_imported_and_said_so(tmp_path):
+    kind = "variables multiples"
+    result = read_pzfx(many_variables(tmp_path))
     table = result.tables[0]
     assert table.plot == {}
     assert not table.dataset.df.empty
@@ -224,10 +236,32 @@ def rewritten(tmp_path, fmt, kind="TwoWay") -> str:
     return str(path)
 
 
-def test_asymmetric_limits_are_imported_without_a_plot(tmp_path):
-    result = read_pzfx(rewritten(tmp_path, "upper-lower-limits"))
-    assert result.tables[0].plot == {}
-    assert any("limites haute et basse" in n for n in result.notes)
+@pytest.mark.parametrize("fmt", ["upper-lower-limits", "low-high"])
+def test_limits_are_drawn_where_prism_puts_them(tmp_path, fmt):
+    """Mean, upper, lower: values for one format, distances for the other."""
+    path = rewritten(tmp_path, fmt)
+    text = open(path, encoding="utf-8").read()
+    tree = ET.fromstring(text)
+    for column in (e for e in tree.iter() if e.tag.endswith("YColumn")):
+        means, highs, lows = (e for e in column
+                              if e.tag.endswith("Subcolumn"))
+        for mean, high, low in zip(means, highs, lows):
+            at = float(mean.text) if fmt.startswith("upper") else 0
+            high.text, low.text = str(at + 12), str(abs(at - 5))
+    path = tmp_path / "limits.pzfx"
+    path.write_text(ET.tostring(tree, encoding="unicode"), encoding="utf-8")
+    table = read_pzfx(str(path)).tables[0]
+    first = table.dataset.df.iloc[0]
+    assert (first["Limite haute"], first["Limite basse"]) == (112, 95)
+    assert table.plot["summary_kind"] == "limits"
+    info = renders(table)
+    assert info.descriptives[0]["Limite basse"] == 95
+
+
+def test_curves_say_when_their_limits_are_not_drawn(tmp_path):
+    result = read_pzfx(rewritten(tmp_path, "upper-lower-limits", "XY"))
+    assert result.tables[0].plot["error_cols"] == []
+    assert any("sans barres d'erreur" in n for n in result.notes)
 
 
 def test_an_empty_file_says_so():
@@ -346,9 +380,9 @@ def test_the_window_imports_every_table_with_its_plot(window, quiet):
     assert len(window.project.datasets) == tables_before
 
 
-def test_a_table_without_a_plot_adds_data_only(window, quiet):
+def test_a_table_without_a_plot_adds_data_only(window, quiet, tmp_path):
     plots_before = len(window.project.plots)
-    assert window.import_prism(os.path.join(DATA, "parts_of_whole.pzfx"))
+    assert window.import_prism(many_variables(tmp_path))
     assert len(window.project.plots) == plots_before
     assert "0 graphique(s) créé(s)" in quiet[-1]
 

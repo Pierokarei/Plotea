@@ -25,7 +25,7 @@ def _measured(spec: PlotSpec) -> list[str]:
              spec.interp_label, spec.auc_subject,
              spec.volcano_subject}
     read = [spec.x, *spec.y, *spec.error_cols, spec.summary_err,
-            spec.summary_n, spec.interp_factor]
+            spec.summary_low, spec.summary_n, spec.parts_expected, spec.interp_factor]
     return [c for c in dict.fromkeys(read) if c and c not in names]
 
 

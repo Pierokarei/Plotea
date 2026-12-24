@@ -16,6 +16,7 @@ from conftest import app
 from matplotlib.figure import Figure
 
 from plotea.core import demo, plotting, summary
+from plotea.core.dataset import Dataset
 from plotea.core.methods import methods_text
 from plotea.core.plotspec import PlotSpec
 from plotea.core.project import Project
@@ -352,6 +353,30 @@ def test_ticking_the_box_finds_the_columns(window):
     assert len(window.canvas.last_info.comparisons) == 3
 
 
+def test_limits_are_found_and_forgotten_with_their_table(window):
+    """The upper and lower limits come from the names; another table takes
+    neither, and the type of error bar stays one that can be computed."""
+    limits = pd.DataFrame({"G": ["a", "b"], "Moyenne": [5.0, 7.0],
+                           "Limite haute": [6.0, 9.0],
+                           "Limite basse": [4.5, 6.0]})
+    plain = pd.DataFrame({"H": list("aabb"), "v": [1.0, 2, 3, 4]})
+    for name, df in (("L", limits), ("P", plain)):
+        window.project.add_dataset(Dataset(name, df))
+    spec = window.project.add_plot(PlotSpec(name="G", dataset="L",
+                                            error_type="sd"))
+    window._sync_tabs(window.project.plots.index(spec))
+    window._auto_map(spec, window.project.get_dataset("L"))
+    assert (spec.summary_err, spec.summary_low) == ("Limite haute",
+                                                    "Limite basse")
+    assert spec.uses_limits and spec.error_type == "sd"
+    assert window._mapping_fits(spec, window.project.get_dataset("L"), "bar")
+    assert not window._mapping_fits(
+        spec, Dataset("X", limits.drop(columns="Limite basse")), "bar")
+    window._auto_map(spec, window.project.get_dataset("P"))
+    assert (spec.summary, spec.summary_err, spec.summary_low) == (
+        False, "", "")
+
+
 def test_the_box_is_only_shown_where_it_matters(window):
     window.load_example("Viabilité cellulaire (barres, stats)")
     box = window.inspector.chk_summary
@@ -394,3 +419,73 @@ def test_renaming_the_columns_is_followed():
     spec.rename_column(ds.name, "SD", "Écart")
     spec.rename_column(ds.name, "n", "Souris")
     assert (spec.summary_err, spec.summary_n) == ("Écart", "Souris")
+
+
+# --------------------------------------------------------------------------
+# An upper and a lower limit instead of an SD
+# --------------------------------------------------------------------------
+LIMITS = pd.DataFrame({"Groupe": ["A", "B", "C"], "Moyenne": [10., 14., 9.],
+                       "Limite haute": [12., 19., 10.],
+                       "Limite basse": [9.5, 11., 6.], "n": [5, 5, 6]})
+
+
+def ends(fig) -> list:
+    return [(round(float(s[:, 1].min()), 6), round(float(s[:, 1].max()), 6))
+            for c in fig.axes[0].collections if hasattr(c, "get_segments")
+            for s in c.get_segments() if len(s)]
+
+
+def with_limits(df=LIMITS, **fields):
+    return bars(df, summary_err="Limite haute", summary_low="Limite basse",
+                summary_kind="limits", **fields)
+
+
+def test_limits_are_drawn_as_they_are():
+    info, fig = with_limits(error_direction="both")
+    assert ends(fig) == [(9.5, 12), (11, 19), (6, 10)]
+    assert not info.comparisons and not info.omnibus
+    assert any("pas comparés" in w for w in info.warnings)
+    text = methods_text(PlotSpec(
+        plot_type="bar", group="Groupe", y=["Moyenne"], summary=True,
+        summary_kind="limits"), info, "en")
+    assert "the limits entered" in text and "SEM" not in text
+    info, fig = with_limits(error_direction="up", stats_enabled=False)
+    assert ends(fig) == [(10, 12), (14, 19), (9, 10)] and not info.warnings
+    _, fig = with_limits(error_type="none", stats_enabled=False)
+    assert ends(fig) == []
+
+
+def test_limits_of_two_factors_keep_their_two_sides():
+    df = pd.concat([LIMITS.assign(Sexe=s) for s in "FM"])
+    info, fig = with_limits(df, subgroup="Sexe", error_direction="both",
+                            stats_enabled=False)
+    assert sorted(set(ends(fig))) == [(6, 10), (9.5, 12), (11, 19)]
+    assert not info.warnings
+
+
+def test_limits_that_do_not_surround_the_mean_draw_nothing():
+    df = LIMITS.copy()
+    df.loc[0, "Limite haute"], df.loc[1, "Limite basse"] = 9.8, np.nan
+    info, fig = with_limits(df, error_direction="both", stats_enabled=False)
+    assert [e for e in ends(fig) if np.isfinite(e).all()] == [(6, 10)]
+    assert any(w.startswith("2 groupe(s) sans barre") for w in info.warnings)
+
+
+def test_a_table_of_limits_is_recognised():
+    found = summary.guess(LIMITS)
+    assert found["summary_kind"] == "limits"
+    assert (found["summary_err"], found["summary_low"], found["y"]) == \
+        ("Limite haute", "Limite basse", ["Moyenne"])
+    assert not summary.guess(LIMITS.drop(columns="Limite basse"))
+
+
+def test_the_minimum_is_reached_with_two_factors_too():
+    """The lower half of a min-max bar once copied the upper one."""
+    df = pd.DataFrame({"G": ["a"] * 4 + ["b"] * 4, "S": ["x", "x", "y", "y"]
+                       * 2, "V": [1.0, 9, 2, 4, 5, 6, 0, 10]})
+    df = pd.concat([df, df.assign(V=df["V"] + 1)])
+    fig = Figure()
+    plotting.render(fig, PlotSpec(
+        plot_type="bar", group="G", subgroup="S", y=["V"], show_points=False,
+        error_type="minmax", error_direction="both"), df)
+    assert sorted(ends(fig)) == [(0, 11), (1, 10), (2, 5), (5, 7)]

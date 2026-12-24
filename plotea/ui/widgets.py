@@ -264,6 +264,14 @@ def make_icon(name: str, color: str = "", size: int = 22) -> QIcon:
             p.drawEllipse(QPointF(left, s * y0), 1.7, 1.7)
             p.drawEllipse(QPointF(right, s * y1), 1.7, 1.7)
         p.setBrush(Qt.BrushStyle.NoBrush)
+    elif name == "parts":
+        # a disc, one quarter of it filled
+        disc = QRectF(m, m, s - 2 * m, s - 2 * m)
+        p.drawEllipse(disc)
+        p.setBrush(col_fill)
+        p.drawPie(disc, 0, 90 * 16)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawLine(QPointF(s / 2, s / 2), QPointF(s * 0.28, s * 0.78))
     elif name == "contingency":
         # two bars stacked from two outcomes, the lower part filled
         width = (s - 2 * m) * 0.34
@@ -315,7 +323,8 @@ PLOT_ICONS = {"line": "line", "scatter": "scatter", "histogram": "histogram",
               "box": "box", "violin": "violin", "bar": "bar",
               "survival": "survival", "contingency": "contingency",
               "paired": "paired", "bland_altman": "bland_altman",
-              "heatmap": "heatmap", "roc": "roc", "volcano": "volcano"}
+              "heatmap": "heatmap", "roc": "roc", "volcano": "volcano",
+              "parts": "parts"}
 
 
 def tag_icon(target, name: str):
@@ -361,6 +370,28 @@ def hint(text: str) -> QLabel:
     return lab
 
 
+def let_shrink(combo: QComboBox):
+    """Let a list be narrower than its longest choice.
+
+    A single long name, of a test or of a column, used to set the width of
+    the whole panel, whose right-hand side then fell off the edge. The menu
+    it opens stays wide enough to read every choice.
+    """
+    combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy
+                              .AdjustToMinimumContentsLengthWithIcon)
+    combo.setMinimumContentsLength(8)
+    combo.setSizePolicy(QSizePolicy.Policy.Expanding,
+                        QSizePolicy.Policy.Fixed)
+
+    def widen(*_):
+        view = combo.view()
+        view.setMinimumWidth(min(view.sizeHintForColumn(0) + 28, 640))
+
+    combo.model().rowsInserted.connect(widen)
+    if combo.count():
+        widen()
+
+
 class CollapsibleSection(QWidget):
     """A titled block that folds away, used all over the inspector."""
 
@@ -394,6 +425,8 @@ class CollapsibleSection(QWidget):
                                     | Qt.AlignmentFlag.AlignVCenter)
         self.form.setFieldGrowthPolicy(
             QFormLayout.FieldGrowthPolicy.ExpandingFieldsGrow)
+        # a field too long for the room goes under its label
+        self.form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
         self.body.setVisible(expanded)
 
         lay = QVBoxLayout(self)

@@ -423,6 +423,47 @@ def cells_of_mice(seed: int = 16) -> Dataset:
                      xlabel="", ylabel=tr("Aire (µm²)"))
 
 
+def cohort(seed: int = 10) -> Dataset:
+    """Patients who were not drawn at random: the treated are younger, so
+    the raw curves flatter the treatment, and only a model with the age and
+    the stage tells its own share."""
+    rng = np.random.default_rng(seed)
+    n = 160
+    age = rng.normal(62, 9, n).round()
+    stage = rng.choice(["I", "II", "III"], n, p=[0.4, 0.35, 0.25])
+    treated = rng.random(n) < 1 / (1 + np.exp((age - 62) / 7))
+    risk = (0.05 * (age - 62) + np.select(
+        [stage == "II", stage == "III"], [0.5, 1.3], 0.0) - 0.45 * treated)
+    event_time = rng.exponential(30 * np.exp(-risk))
+    leaves = rng.uniform(12, 60, n)
+    arm, months = tr("Bras"), tr("Temps (mois)")
+    age_col, stage_col, event = tr("Âge"), tr("Stade"), tr("Événement")
+    df = pd.DataFrame({
+        arm: np.where(treated, tr("Traitement"), tr("Contrôle")),
+        age_col: age.astype(int), stage_col: stage,
+        months: np.minimum(event_time, leaves).round(1),
+        event: (event_time <= leaves).astype(int)})
+    df = df.sort_values([stage_col, arm], kind="stable", ignore_index=True)
+    return _shown_as(Dataset(tr("Cohorte"), df), plot_type="survival",
+                     x=months, group=arm, event_col=event, cox=True,
+                     cox_covariates=[age_col, stage_col],
+                     cox_reference=tr("Contrôle"), survival_view="forest",
+                     width_mm=120.0, xlabel=months, stats_enabled=True)
+
+
+def peas() -> Dataset:
+    """Mendel's 556 peas (1866): two traits, and the 9 : 3 : 3 : 1 they
+    should follow if each is inherited on its own."""
+    name, seeds, theory = tr("Pois"), tr("Nombre de pois"), tr("Attendu")
+    df = pd.DataFrame({
+        name: [tr("Ronds et jaunes"), tr("Ronds et verts"),
+               tr("Ridés et jaunes"), tr("Ridés et verts")],
+        seeds: [315, 108, 101, 32], theory: [9, 3, 3, 1]})
+    return _shown_as(Dataset(tr("Pois de Mendel"), df), plot_type="parts",
+                     group=name, y=[seeds], parts_counts=True,
+                     parts_test=True, parts_expected=theory)
+
+
 EXAMPLES = {
     "Viabilité cellulaire (barres, stats)": viability,
     "Résumés publiés (moyenne, SD, n)": reported,
@@ -435,6 +476,7 @@ EXAMPLES = {
     "Corrélation (nuage + régression)": correlation,
     "Plan à deux facteurs (barres groupées)": two_factor,
     "Essai de survie (Kaplan-Meier)": survival,
+    "Cohorte ajustée sur l'âge et le stade (Cox)": cohort,
     "Réponse au traitement (contingence)": contingency,
     "Pression artérielle (avant/après)": paired,
     "Deux débitmètres (Bland-Altman)": agreement,
@@ -442,6 +484,7 @@ EXAMPLES = {
     "Protéome (tests t multiples, volcan)": proteome,
     "Suivi longitudinal (modèle mixte)": follow_up,
     "Cellules par souris (données imbriquées)": cells_of_mice,
+    "Pois de Mendel (parties d'un tout)": peas,
 }
 
 

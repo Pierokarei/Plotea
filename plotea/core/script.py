@@ -64,8 +64,8 @@ IMPORTS = {
 #: The modules functions are copied from. A frozen build carries their
 #: sources (plotea.spec), and what they import because this module imports
 #: them all.
-COPIED = ("script_parts", "mixed", "ranks", "auc", "roc", "plotting",
-          "fitting")
+COPIED = ("script_parts", "mixed", "ranks", "auc", "roc", "parts", "cox",
+          "plotting", "fitting")
 _STANDARD = ("itertools", "math", "hashlib", "textwrap", "Path",
              "dataclass")
 
@@ -580,11 +580,10 @@ def _start_figure(w: _Writer):
           'layout="constrained")', "ax = fig.add_subplot()")
 
 
-def _finish_figure(w: _Writer, series: bool = False, limits: bool = True):
-    """Titles, scales, limits and legend, as _finish_axes sets them."""
-    spec, theme = w.spec, w.theme
+def _finish_axes(w: _Writer):
+    spec = w.spec
     for kind in ("title", "xlabel", "ylabel"):
-        if getattr(spec, kind):
+        if getattr(spec, kind) and (kind == "title" or not spec.is_forest):
             w.add(f"ax.set_{kind}({getattr(spec, kind)!r})")
     for axis in "xy":
         # as drawn: asked where nothing is positive, it was refused
@@ -595,7 +594,7 @@ def _finish_figure(w: _Writer, series: bool = False, limits: bool = True):
             ("y", spec.ymin, spec.ymax, ("bottom", "top"))):
         given = [f"{name}={_lit(v)}" for name, v in zip(names, (low, high))
                  if v is not None]
-        if given:
+        if given and not spec.is_forest:
             w.add(f"ax.set_{axis}lim({', '.join(given)})")
     if spec.minor_ticks:
         w.add("ax.minorticks_on()")
@@ -608,6 +607,16 @@ def _finish_figure(w: _Writer, series: bool = False, limits: bool = True):
         w.add("for label in ax.get_xticklabels():",
               f'    label.set(rotation={_lit(spec.tick_rotation)}, '
               f'ha="{side}")')
+
+
+def _finish_figure(w: _Writer, series: bool = False, limits: bool = True):
+    """Titles, scales, limits and legend, as _finish_axes sets them."""
+    spec, theme = w.spec, w.theme
+    if spec.is_round:                   # a pie has no axes to finish
+        if spec.title:
+            w.add(f"ax.set_title({spec.title!r})")
+    else:
+        _finish_axes(w)
     _long_names(w)
     if w.wants_brackets:
         w.say(tr("Les barres de significativité."))
@@ -659,6 +668,11 @@ def _legend(w: _Writer):
     handles = "*ax.get_legend_handles_labels()"
     if spec.is_contingency and spec.contingency_view != "grouped":
         handles = "*(part[::-1] for part in ax.get_legend_handles_labels())"
+        loc = "outside right" if loc == "best" else loc
+    if spec.plot_type == "parts":
+        if not spec.is_round:
+            handles = ("*(part[::-1] for part in "
+                       "ax.get_legend_handles_labels())")
         loc = "outside right" if loc == "best" else loc
     where = {"outside right": 'loc="center left", '
                               "bbox_to_anchor=(1.02, 0.5)",
@@ -754,10 +768,10 @@ def _dots_by_subject(w: _Writer, subjects: str, place: str, width: str,
 
 
 def _error_line(w: _Writer, place: str, mean: str, indent: str = "    ",
-                horizontal: bool = False, low: str = "low"):
+                horizontal: bool = False):
     axis = "xerr" if horizontal else "yerr"
     where = f"{mean}, {place}" if horizontal else f"{place}, {mean}"
-    down = "0" if w.spec.error_direction == "up" else low
+    down = "0" if w.spec.error_direction == "up" else "low"
     w.add(f"{indent}ax.errorbar({where}, {axis}=[[{down}], [high]], "
           'fmt="none", ecolor="black",',
           f"{indent}            elinewidth={w.theme.spine_width}, "
@@ -915,8 +929,7 @@ def _grouped_bar(w: _Writer):
         pad = " " * 8
         if spec.error_type != "none":
             w.add(f"{pad}low, high = error(values, {spec.error_type!r})")
-            # two-factor bars show the same reach on both sides
-            _error_line(w, "place", "values.mean()", pad, low="high")
+            _error_line(w, "place", "values.mean()", pad)
         else:
             w.add(f"{pad}high = 0.0")
         w.add(f"{pad}positions[name] = place",
@@ -953,28 +966,51 @@ def _summary_bar(w: _Writer):
               '    name = f"{cell[0]} / {cell[1]}"')
     else:
         w.add(f"    name = row[{spec.group!r}]")
-    columns = [spec.y[0], spec.summary_err, spec.summary_n]
+    limits = spec.uses_limits
+    columns = [spec.y[0], spec.summary_err, spec.summary_n,
+               *([spec.summary_low] if limits else [])]
     values = ", ".join(
         f"numbers(row[[{c!r}]])[0]" if c in w.df.columns else "np.nan"
         for c in columns)
-    w.add(f"    mean, given, n = ({values})".replace(
+    names = "mean, top, n, bottom" if limits else "mean, given, n"
+    w.add(f"    {names} = ({values})".replace(
         ", numbers", ",\n                      numbers"),
         "    if np.isnan(mean):", "        continue")
     shown = info.error_shown or spec.error_type
-    w.add({"sd": "    sd = given", "sem": "    sd = given * np.sqrt(n)",
-           "ci95": "    sd = given / stats.t.ppf(0.975, n - 1) * np.sqrt(n)"
-           }[spec.summary_kind])
+    if limits:
+        w.add("    if not bottom <= mean <= top:",
+              "        bottom = top = np.nan")
+    else:
+        w.add({"sd": "    sd = given", "sem": "    sd = given * np.sqrt(n)",
+               "ci95": "    sd = given / stats.t.ppf(0.975, n - 1) "
+               "* np.sqrt(n)"}[spec.summary_kind])
     reach = ("given" if shown == spec.summary_kind else {
         "sd": "sd", "sem": "sd / np.sqrt(n)",
         "ci95": "stats.t.ppf(0.975, n - 1) * sd / np.sqrt(n)"}.get(shown,
                                                                     "np.nan"))
-    w.add(f"    summary[name] = mean, {reach}",
-          "    if n >= 2 and np.isfinite(sd):",
-          "        groups[name] = sample_like(mean, sd, n)")
-    if two:
+    if limits:
+        w.add("    summary[name] = mean, mean - bottom, top - mean")
+    else:
+        w.add(f"    summary[name] = mean, {reach}, {reach}",
+              "    if n >= 2 and np.isfinite(sd):",
+              "        groups[name] = sample_like(mean, sd, n)")
+    if two and not limits:
         w.add("        cells[cell] = groups[name]")
-    _describe(w)
-    w.expected = {k: v for k, v in w.expected.items() if k[1] in known}
+    if limits:
+        w.add("for name, (mean, low, high) in summary.items():",
+              '    results["mean", name] = mean',
+              "    if np.isfinite(high):",
+              '        results["low", name] = mean - low',
+              '        results["high", name] = mean + high')
+        for name, s in info.summaries.items():
+            w.expect("mean", name, value=s.mean)
+            if np.isfinite(s.high):
+                w.expect("low", name, value=s.low)
+                w.expect("high", name, value=s.high)
+    else:
+        _describe(w)
+    w.expected = {k: v for k, v in w.expected.items()
+                  if limits or k[1] in known}
     if two:
         w.add(f"categories = list(data[{spec.group!r}].dropna().unique())",
               f"series = list(data[{spec.subgroup!r}].dropna().unique())")
@@ -985,12 +1021,12 @@ def _summary_bar(w: _Writer):
 
     def one(place, color, name, width, pad, hatch, label=""):
         horiz = spec.lies_flat
-        w.add(f"{pad}mean, high = summary[{name}]",
+        w.add(f"{pad}mean, low, high = summary[{name}]",
               f"{pad}ax.{'barh' if horiz else 'bar'}({place}, mean, {width}, "
               f"color=COLORS[{color}],{label}",
               f"{pad}       {_bar_look(w)}{hatch})")
         if shown != "none":
-            _error_line(w, place, "mean", pad, low="high", horizontal=horiz)
+            _error_line(w, place, "mean", pad, horizontal=horiz)
         else:
             w.add(f"{pad}high = 0.0")
         w.add(f"{pad}positions[{name}] = {place}",
@@ -1012,10 +1048,10 @@ def _summary_bar(w: _Writer):
         _names_axis(w, "summary", spec.lies_flat)
         if spec.connect_means and not spec.lies_flat:
             w.add("ax.plot(range(len(summary)), "
-                  "[mean for mean, _ in summary.values()],",
+                  "[mean for mean, *_ in summary.values()],",
                   f'        color="black", lw={w.theme.linewidth}, zorder=7)')
         if spec.y_from_zero and not spec.lies_flat:
-            w.add("ax.set_ylim(bottom=min(0, 1.1 * min(mean for mean, _ "
+            w.add("ax.set_ylim(bottom=min(0, 1.1 * min(mean for mean, *_ "
                   "in summary.values())))")
     _finish_figure(w, series=two)
 
@@ -1670,7 +1706,7 @@ def _survival(w: _Writer):
               "sort=False)}")
     else:
         ended = ended.replace("part", "data")
-        w.add(f'curves = {{{info.series[0]!r}: follow_up('
+        w.add(f'curves = {{{info.groups[0]!r}: follow_up('
               f"data[{time!r}]{ended})}}")
     w.say(tr("Estimation de Kaplan-Meier, avec l'intervalle de confiance à "
              "95 %."))
@@ -1701,7 +1737,12 @@ def _survival(w: _Writer):
         w.add(_corrected(w))
         _record_pairs(w)
         _expect_pairs(w)
+    if info.cox:
+        _cox(w, time, event)
     _start_figure(w)
+    if spec.is_forest:
+        _forest(w)
+        return
     _colors(w, info.series)
     width = spec.line_width or w.theme.linewidth
     w.add("for name, (times, share, low, high) in survival.items():",
@@ -1722,6 +1763,109 @@ def _survival(w: _Writer):
     w.add("ax.set_ylim(0, 1.04)", f"ax.set_xlabel({time!r})",
           f"ax.set_ylabel({tr('Survie')!r})")
     _finish_figure(w, series=True)
+
+
+def _cox(w: _Writer, time: str, event: str):
+    """The model on its own: its table of variables, the fit, the tests."""
+    from . import cox
+
+    found, df = w.info.cox, w.df
+    fitted, terms = found.fit, found.terms
+    w.part(tr("Régression de Cox"))
+    w.borrow("cox", "fit")
+    taken = plotting.event_codes(df[event])[1] if event else {}
+    w.add(f"time = numbers(data[{time!r}])",
+          f"event = numbers(data[{event!r}]{'.map(EVENT)' if taken else ''})"
+          if event else "event = np.ones(len(data))")
+    w.say(tr("Une colonne par coefficient : un nombre tel quel, une catégorie "
+             "contre celle de référence."))
+    w.add("x = pd.DataFrame({")
+    names = []
+    for term in terms:
+        if term.reference:
+            w.labels.add(term.name)
+        for label in term.labels:
+            name = f"{term.name} : {cox.comparison(term, label)}"
+            names.append(name)
+            w.add(f"    {name!r}: (data[{term.name!r}] == {label!r})"
+                  ".astype(float)," if term.reference else
+                  f"    {name!r}: numbers(data[{term.name!r}]),")
+    columns = [t.name for t in terms]
+    w.add("})")
+    if found.strata:
+        w.labels.add(found.strata)
+        columns.append(found.strata)
+    w.add("known = (np.isfinite(time) & (time >= 0) & np.isfinite(event)",
+          f"         & data[{columns!r}].notna().all(axis=1)",
+          "         & np.isfinite(x).all(axis=1)).to_numpy()")
+    strata = (f", data.loc[known, {found.strata!r}]" if found.strata else "")
+    w.add(f"cox = fit(time[known], event[known], x[known]{strata})",
+          "reach = stats.norm.ppf(0.975) * cox.se",
+          'hazard = pd.DataFrame({"ratio": np.exp(cox.beta),',
+          '                       "low": np.exp(cox.beta - reach),',
+          '                       "high": np.exp(cox.beta + reach),',
+          '                       "p": 2 * stats.norm.sf(abs(cox.beta '
+          "/ cox.se))}, index=list(x))",
+          "for name, row in hazard.iterrows():",
+          "    for what, value in row.items():",
+          '        results["hazard " + what, name] = value')
+    for name, row in zip(names, cox.table(found)):
+        for what, key in (("ratio", "Rapport de risques"),
+                          ("low", "IC95 bas"), ("high", "IC95 haut"),
+                          ("p", "p")):
+            w.expect("hazard " + what, name, value=row[key],
+                     within=1e-6 * max(1.0, abs(row[key])))
+    w.say(tr("Les risques restent-ils proportionnels ? Test de Grambsch et "
+             "Therneau, par variable puis pour toutes."))
+    places = {t.name: t.at for t in terms}
+    w.add(_wrapped("TERMS", places),
+          "for name, at in TERMS.items():",
+          '    results["proportional p", name] = cox.drift(at)[1]',
+          'results["proportional p", "global"] = '
+          "cox.drift(list(range(cox.beta.size)))[1]",
+          'results["likelihood ratio", "global"] = cox.likelihood_ratio',
+          'results["concordance", "global"] = cox.concordance')
+    for name, at in places.items():
+        w.expect("proportional p", name, value=fitted.drift(at)[1],
+                 within=1e-6)
+    w.expect("proportional p", "global", within=1e-6,
+             value=fitted.drift(list(range(fitted.beta.size)))[1])
+    w.expect("likelihood ratio", "global", value=fitted.likelihood_ratio,
+             within=1e-6)
+    w.expect("concordance", "global", value=fitted.concordance)
+
+
+def _forest(w: _Writer):
+    from . import cox
+
+    spec, theme, ax = w.spec, w.theme, w.axes[0]
+    rows = cox.table(w.info.cox)
+    color = plotting._colors(spec, theme, [""])[0]
+    width = spec.line_width or theme.linewidth
+    alpha = _lit(spec.alpha)
+    w.add(_wrapped("NAMES", [f"{r['Variable']}\n{r['Comparaison']}"
+                             for r in rows]),
+          f'ax.axvline(1, color="#888888", lw={theme.spine_width}, ls="--", '
+          "zorder=1)",
+          "for i, row in enumerate(hazard.itertuples()):",
+          f"    ax.plot([row.low, row.high], [i, i], color={color!r}, "
+          f'lw={width}, solid_capstyle="butt",',
+          f"            alpha={alpha}, zorder=2)",
+          f'    ax.plot(row.ratio, i, "s", color={color!r}, '
+          f"ms={_lit(max(4.0, width * 4))}, alpha={alpha}, zorder=3)",
+          '    ax.text(1.02, i, f"{row.ratio:.2f} ({row.low:.2f} - '
+          '{row.high:.2f})",',
+          "            transform=ax.get_yaxis_transform(), "
+          f'va="center", fontsize={_lit(theme.base_size * 0.9)})',
+          "ax.set_yticks(range(len(NAMES)), NAMES)",
+          "ax.set_ylim(len(NAMES) - 0.5, -0.5)",
+          'ax.set_xscale("log")',
+          f"ax.set_xlim({', '.join(_lit(v) for v in ax.get_xlim())})")
+    ticks = [float(t) for t in ax.get_xticks()]
+    w.add(f"ax.set_xticks({ticks!r}, {[f'{t:g}' for t in ticks]!r})",
+          "ax.set_xticks([], minor=True)",
+          f"ax.set_xlabel({tr('Rapport de risques (IC 95 %)')!r})")
+    _finish_figure(w)
 
 
 def _contingency(w: _Writer):
@@ -2272,12 +2416,141 @@ def _volcano(w: _Writer):
     _finish_figure(w, series=True)
 
 
+def _parts(w: _Writer):
+    from . import parts
+
+    spec, theme, info = w.spec, w.theme, w.info
+    whole = parts.extract(w.df, spec)[0]
+    w.labels.add(spec.group)
+    columns = [c for c in spec.y if c in w.df.columns]
+    if columns:
+        w.say(tr("Une ligne par partie ; celles du même nom s'ajoutent."))
+        w.add(_wrapped("columns", columns),
+              "amounts = pd.DataFrame({c: numbers(data[c]) for c in columns})",
+              "amounts = amounts.dropna(how=\"all\").fillna(0)",
+              f"amounts = amounts.groupby(data[{spec.group!r}], "
+              "sort=False).sum()")
+    else:
+        w.say(tr("Une ligne par sujet : on compte ceux de chaque partie."))
+        w.add(f"amounts = data[{spec.group!r}].dropna().value_counts("
+              f"sort=False).to_frame({spec.group!r})")
+    w.add("shares = amounts / amounts.sum()",
+          "for column in amounts:",
+          "    for name in amounts.index:",
+          '        results["share", column, name] = shares.loc[name, column]')
+    for column, values in whole.amounts.items():
+        for name, share in zip(whole.names, values / values.sum()):
+            w.expect("share", column, name, value=share)
+    if whole.counted:
+        w.borrow("parts", "share_interval")
+        w.say(tr("Intervalle de confiance à 95 % de Wilson de chaque part."))
+        w.add("for column in amounts:",
+              "    for name, count in amounts[column].items():",
+              '        results["low", column, name], '
+              'results["high", column, name] = \\',
+              "            share_interval(count, amounts[column].sum())")
+        for column, values in whole.amounts.items():
+            for name, count in zip(whole.names, values):
+                low, high = parts.share_interval(count, values.sum())
+                w.expect("low", column, name, value=low, within=1e-9)
+                w.expect("high", column, name, value=high)
+    if whole.expected is not None:
+        w.borrow("parts", "goodness")
+        w.part(tr("Tests : {name}").format(name=tr(info.omnibus[0])))
+        w.add(_wrapped("EXPECTED", {n: float(e) for n, e in zip(
+                  whole.names, whole.expected)}),
+              "stat, p = goodness(amounts.iloc[:, 0], "
+              "[EXPECTED[name] for name in amounts.index])",
+              'results["p", "global"] = p')
+        w.expect("p", "global", value=info.omnibus[2])
+        if len(whole.names) > 2:
+            w.add('results["stat", "global"] = stat')
+            w.expect("stat", "global", value=info.omnibus[1],
+                     within=1e-8 * max(1.0, info.omnibus[1]))
+    _start_figure(w)
+    _colors(w, whole.names)
+    ink = {n: plotting.ink_on(c) for n, c in zip(
+        whole.names, plotting._colors(spec, theme, whole.names))}
+    w.add(_wrapped("INK", ink))
+    percent = tr("{share} %").format(share="{100 * share:.1f}")
+    text = {"percent": percent, "value": "{amount:g}",
+            "both": f"{{amount:g}} ({percent})"}.get(spec.parts_labels)
+    small = _lit(theme.base_size * 0.9)
+    if spec.is_round:
+        _round_parts(w, text, small)
+        _finish_figure(w, series=True)
+        return
+    w.add("for i, column in enumerate(amounts):", "    bottom = 0",
+          "    for name, share in shares[column].items():",
+          "        amount = amounts.loc[name, column]",
+          f"        ax.bar(i, 100 * share, {spec.bar_width}, bottom=bottom, "
+          "color=COLORS[name],",
+          "               label=name if i == 0 else None, "
+          f"{_bar_look(w)})")
+    if text:
+        w.add(f"        if share >= {plotting.PART_ROOM}:",
+              f"            ax.text(i, bottom + 50 * share, f{text!r},",
+              '                    ha="center", va="center", '
+              f"color=INK[name], fontsize={small}, zorder=5)")
+    w.add("        bottom += 100 * share",
+          "ax.set_xticks(range(len(amounts.columns)), amounts.columns)",
+          "ax.set(xlim=(-0.6, len(amounts.columns) - 0.4), ylim=(0, 100))",
+          f"ax.set_ylabel({tr('Pourcentage (%)')!r})")
+    _finish_figure(w, series=True)
+
+
+def _round_parts(w: _Writer, text: str | None, small: str):
+    spec, theme = w.spec, w.theme
+    ring = 0.42 if spec.parts_view == "donut" else 1.0
+    middle = _lit(1 - ring / 2 if ring < 1 else 0.62)
+    many = len(w.info.groups) > 1
+    w.say(tr("Un disque par colonne, à partir de midi et dans le sens des "
+             "aiguilles d'une montre."))
+    w.add("for i, column in enumerate(amounts):",
+          f"    x = {plotting.PIE_STEP} * i",
+          "    wedges = ax.pie(shares[column], colors=list(COLORS.values()), "
+          "startangle=90,",
+          "                    counterclock=False, center=(x, 0), "
+          "normalize=True,",
+          f"                    wedgeprops=dict(width={ring}, "
+          f'edgecolor="white", linewidth={_lit(theme.linewidth)},',
+          f"                                    alpha={_lit(spec.alpha)}))[0]",
+          "    before = 0",
+          "    for wedge, (name, share) in zip(wedges, "
+          "shares[column].items()):",
+          "        if i == 0:", "            wedge.set_label(name)")
+    if text:
+        w.add("        amount = amounts.loc[name, column]",
+              "        angle = 2 * np.pi * (0.25 - before - share / 2)",
+              f"        inside = share >= {plotting.WEDGE_ROOM}",
+              f"        away = {middle} if inside else 1.14",
+              "        if share > 0:",
+              "            ax.text(x + away * np.cos(angle), "
+              f"away * np.sin(angle), f{text!r},",
+              '                    ha="center", va="center", '
+              f"fontsize={small},",
+              '                    color=INK[name] if inside else "#1A1A1A")')
+    w.add("        before += share")
+    if many:
+        w.add('    ax.text(x, -1.32, column, ha="center", va="top", '
+              f"fontsize={_lit(theme.base_size)})")
+    w.say(tr("De la place autour, et des disques qui restent ronds."))
+    w.add(f"left, right = -1.25, {plotting.PIE_STEP} * "
+          "(len(amounts.columns) - 1) + 1.25",
+          f"low, high = {-1.5 if many else -1.25}, 1.25",
+          "ax.update_datalim([(left, low), (right, high)])", "ax.margins(0)",
+          "ax.set_xlim(left, right, auto=True)",
+          "ax.set_ylim(low, high, auto=True)",
+          'ax.set_aspect("equal", adjustable="datalim")',
+          "ax.set_axis_off()")
+
+
 WRITERS = {
     "bar": _bar, "box": _box, "violin": _box, "histogram": _histogram,
     "line": _xy, "scatter": _xy, "survival": _survival,
     "contingency": _contingency, "paired": _paired_plot,
     "bland_altman": _bland_altman, "heatmap": _heatmap, "roc": _roc,
-    "volcano": _volcano,
+    "volcano": _volcano, "parts": _parts,
 }
 
 
@@ -2289,8 +2562,9 @@ def _used_columns(spec: PlotSpec, df: pd.DataFrame) -> list[str]:
     named = [spec.x, spec.group, spec.subgroup, spec.stats_pair_by,
              spec.event_col, spec.interp_label, spec.interp_factor,
              spec.auc_subject, spec.volcano_subject, spec.summary_err,
+             spec.summary_low, spec.parts_expected,
              spec.summary_n, *spec.y,
-             *spec.error_cols]
+             *spec.error_cols, spec.cox_strata, *spec.cox_covariates]
     return [c for c in df.columns if c in set(named)]
 
 

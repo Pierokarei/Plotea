@@ -17,12 +17,13 @@ a Plotea table, with the plot Prism would have drawn from it:
 | Prism table | In Plotea |
 |---|---|
 | XY (replicates, or mean / SD / N) | curve, mean ± error |
-| Column (values, or mean / SD / N) | bars, one per group |
-| Grouped (values, or mean / SD / N) | grouped bars (row × column) |
+| Column (values, mean / SD / N, or upper and lower limits) | bars, one per group |
+| Grouped (values, mean / SD / N, or upper and lower limits) | grouped bars (row × column) |
 | Survival | Kaplan-Meier curves, with the log-rank |
 | Contingency | stacked bars, Fisher's exact test or chi-square |
 | Nested | bars, with one dot per subcolumn (the subject) and its measurements |
-| Parts of whole, multiple variables | the data only, for now |
+| Parts of whole | pie, with the count and the share of each part |
+| Multiple variables | the data only, for now |
 
 - **Values excluded** in Prism (blue italics) are left out, as Prism does,
   and counted in the message at the end of the import.
@@ -76,6 +77,7 @@ and **“Export CSV”** take out the table on screen.
 | Multiple tests (one per row: t, paired t, Mann-Whitney), volcano plot | “Multiple tests (volcano)” type; **“Multiple tests”** tab |
 | Outliers (Grubbs, ROUT) | **“Statistics”** section, **“Outliers”**; results in the **“Outliers”** tab |
 | Contingency table (Fisher, chi-square) | “Contingency (counts)” type; odds ratio, relative risk and Cramér's V in the **“Effects”** tab |
+| Cox regression | “Survival (Kaplan-Meier)” type, **“Cox regression”** and the covariates; hazard ratios in the **“Cox”** tab |
 | Survival (Kaplan-Meier, log-rank) | “Survival (Kaplan-Meier)” type; median survival under **“Descriptive”** |
 | Nonlinear regression | **“Curve fitting”** section, **“Model”**; parameters, R² and errors in the **“Fits”** tab |
 | Asymmetric dose-response (5PL) | **“Model”**: “Asymmetric 5PL dose-response (linear X)” or “Asymmetric 5PL dose-response (X = log concentration)” |
@@ -123,15 +125,13 @@ the code that redoes the figure and its tests, without Plotea or Prism.
 
 So that you do not find out halfway through an analysis:
 
-- **Parts of whole** and **Multiple variables** tables are imported but not
-  plotted yet;
-- Column or Grouped tables entered with **upper and lower limits** are
-  imported but not plotted yet (mean / SD, SEM or CV, with or without N,
-  are);
+- **Multiple variables** tables are imported but not plotted yet;
+- **XY** tables entered with upper and lower limits or a CV are plotted
+  without these error bars;
 - **mixed model**: one or two factors, not three; **nested model**: a single
   one (with two factors, the means per subject are compared);
 - **ROUT**: on groups, not yet on the points of a fitted curve;
-- no **Cox regression**;
+- **Cox regression**: no interactions, nor covariates changing with time;
 - **weighting** by 1/Y and 1/Y² only, neither 1/X nor 1/X²;
 - **power**: neither survival, nor correlations, nor groups of unequal
   sizes.

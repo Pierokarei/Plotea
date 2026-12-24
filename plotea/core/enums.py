@@ -108,6 +108,25 @@ PLOT_TYPE = Enum("plot_type", [
     ("heatmap", "Carte de chaleur"),
     ("roc", "Courbe ROC (diagnostic)"),
     ("volcano", "Tests multiples (volcan)"),
+    ("parts", "Parties d'un tout"),
+])
+
+SURVIVAL_VIEW = Enum("survival_view", [
+    ("curves", "Courbes de survie"),
+    ("forest", "Rapports de risques"),
+])
+
+PARTS_VIEW = Enum("parts_view", [
+    ("pie", "Camembert"),
+    ("donut", "Anneau"),
+    ("bar", "Barre empilée"),
+])
+
+PARTS_LABELS = Enum("parts_labels", [
+    ("percent", "Pourcentages"),
+    ("value", "Valeurs"),
+    ("both", "Valeurs et pourcentages"),
+    ("none", "Rien"),
 ])
 
 #: What the cells of a heat map show.
@@ -163,6 +182,7 @@ SUMMARY_KIND = Enum("summary_kind", [
     ("sd", "SD (écart-type)"),
     ("sem", "SEM (erreur type)"),
     ("ci95", "IC95 (demi-largeur)"),
+    ("limits", "Limite haute (et limite basse)"),
 ])
 
 HIST_STAT = Enum("hist_stat", [
@@ -407,6 +427,9 @@ SPEC_FIELDS = {
     "posthoc": POSTHOC,
     "contingency_test": CONTINGENCY_TEST,
     "contingency_view": CONTINGENCY_VIEW,
+    "parts_view": PARTS_VIEW,
+    "survival_view": SURVIVAL_VIEW,
+    "parts_labels": PARTS_LABELS,
     "ba_view": BA_VIEW,
     "heat_values": HEAT_VALUES,
     "heat_cmap": HEAT_CMAP,

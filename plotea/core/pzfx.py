@@ -25,6 +25,7 @@ import pandas as pd
 
 from ..i18n import tr
 from .dataset import Dataset
+from .parts import looks_counted
 
 #: What the subcolumns of a Y column hold when Prism stores a summary
 #: instead of replicates. The first is always the mean.
@@ -47,9 +48,11 @@ SYMMETRIC_ERROR = {"SDN", "SEN", "SD", "SE"}
 BAR_SUMMARY = {"SDN": "sd", "SD": "sd", "CVN": "sd", "CV": "sd",
                "SEN": "sem", "SE": "sem"}
 
+#: Those with a limit on either side of the mean: distances to it, or values.
+LIMITS = ("low-high", "upper-lower-limits")
+
 #: Prism table types Plotea has no plot for yet, as the user calls them.
 UNPLOTTED = {
-    "PartsOfWhole": "parties d'un tout",
     "MultipleVariables": "variables multiples",
 }
 
@@ -390,6 +393,46 @@ def _summary_bars(table: _Table) -> tuple[pd.DataFrame, dict]:
                 **factors}
 
 
+def _limit_bars(table: _Table) -> tuple[pd.DataFrame, dict]:
+    """Means between two limits: one row per group."""
+    row, group, value = tr("Ligne"), tr("Groupe"), tr("Moyenne")
+    high, low = tr("Limite haute"), tr("Limite basse")
+    labels = [label or tr("Ligne {number}").format(number=i + 1)
+              for i, label in enumerate(table.labels())]
+    parts = []
+    for column in table.ys:
+        means, highs, lows = (table.values(column, k) for k in range(3))
+        if table.y_format == "low-high":         # distances to the mean
+            highs, lows = means + highs, means - lows
+        parts.append((column.title, means, highs, lows))
+    df = pd.DataFrame([(label, title, means[i], highs[i], lows[i])
+                       for i, label in enumerate(labels)
+                       for title, means, highs, lows in parts
+                       if np.isfinite(means[i])],
+                      columns=[row, group, value, high, low])
+    factors = _factors(df, row, group)
+    if df[row].nunique() < 2 and not table.has_row_titles():
+        df = df.drop(columns=[row])
+    return df, {"plot_type": "bar", "y": [value], "ylabel": table.title,
+                "summary": True, "summary_err": high, "summary_low": low,
+                "summary_kind": "limits", **factors}
+
+
+def _parts(table: _Table) -> tuple[pd.DataFrame, dict]:
+    """Parts of a whole: the row titles name them. Prism draws column A;
+    the others stay in the table, to be ticked."""
+    row = tr("Ligne")
+    labels = [label or tr("Ligne {number}").format(number=i + 1)
+              for i, label in enumerate(table.labels())]
+    df = pd.DataFrame({row: labels, **{
+        c.title: table.values(c) for c in table.ys}})
+    names = [c.title for c in table.ys]
+    df = df.dropna(how="all", subset=names).reset_index(drop=True)
+    return df, {"plot_type": "parts", "group": row, "y": names[:1],
+                "parts_counts": looks_counted(df[names[0]]),
+                "xlabel": "", "ylabel": ""}
+
+
 def _survival(table: _Table) -> tuple[pd.DataFrame, dict]:
     """One event column per group -> time, group, event, one row a subject."""
     time, group, event = table.x_name(), tr("Groupe"), tr("Événement")
@@ -460,24 +503,27 @@ def _convert(table: _Table) -> tuple[pd.DataFrame, dict, list[str]]:
         df, plot = _column(table)
     elif table.kind == "TwoWay" and not summary:
         df, plot = _grouped(table)
+    elif table.kind == "PartsOfWhole" and not summary:
+        df, plot = _parts(table)
     elif table.kind == "Nested" and not summary:
         df, plot = _nested(table)
     elif table.kind in ("OneWay", "TwoWay") and table.y_format in BAR_SUMMARY:
         df, plot = _summary_bars(table)
+    elif table.kind in ("OneWay", "TwoWay") and summary:
+        df, plot = _limit_bars(table)
     else:
         df, plot = _as_is(table)
-        if summary and table.kind in ("OneWay", "TwoWay"):
-            notes.append(tr(
-                "« {table} » : Prism y stocke des limites haute et basse. "
-                "Elles sont importées, mais Plotea ne trace des barres à "
-                "partir de résumés qu'avec un SD, un SEM ou un CV.").format(
-                    table=table.title))
-        else:
-            kind = UNPLOTTED.get(table.kind, table.kind or "?")
-            notes.append(tr(
-                "« {table} » : Plotea ne trace pas encore les tableaux de type "
-                "{kind} ; les données sont importées telles quelles.").format(
-                    table=table.title, kind=tr(kind)))
+        kind = UNPLOTTED.get(table.kind, table.kind or "?")
+        notes.append(tr(
+            "« {table} » : Plotea ne trace pas encore les tableaux de type "
+            "{kind} ; les données sont importées telles quelles.").format(
+                table=table.title, kind=tr(kind)))
+    if table.kind == "XY" and summary \
+            and table.y_format not in SYMMETRIC_ERROR:
+        notes.append(tr(
+            "« {table} » : les courbes sont tracées sans barres d'erreur, "
+            "que Plotea prend en SD ou en SEM ; les colonnes de Prism sont "
+            "importées.").format(table=table.title))
     if table.counter.excluded:
         notes.append(tr(
             "« {table} » : {count} valeur(s) exclue(s) dans Prism, laissée(s) "

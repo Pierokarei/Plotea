@@ -18,12 +18,13 @@ que Prism en aurait tiré :
 | Tableau Prism | Dans Plotea |
 |---|---|
 | XY (réplicats, ou moyenne / SD / N) | courbe, moyenne ± erreur |
-| Colonnes (valeurs, ou moyenne / SD / N) | barres, une par groupe |
-| Groupé (valeurs, ou moyenne / SD / N) | barres groupées (ligne × colonne) |
+| Colonnes (valeurs, moyenne / SD / N, ou limites haute et basse) | barres, une par groupe |
+| Groupé (valeurs, moyenne / SD / N, ou limites haute et basse) | barres groupées (ligne × colonne) |
 | Survie | courbes de Kaplan-Meier, avec le log-rank |
 | Contingence | barres empilées, test exact de Fisher ou khi² |
 | Imbriqué | barres, avec un point par sous-colonne (le sujet) et ses mesures |
-| Parties d'un tout, variables multiples | les données seules, pour l'instant |
+| Parties d'un tout | camembert, avec l'effectif et la part de chaque partie |
+| Variables multiples | les données seules, pour l'instant |
 
 - Les **valeurs exclues** dans Prism (en bleu italique) sont laissées de
   côté, comme Prism le fait, et comptées dans le message de fin d'import.
@@ -81,6 +82,7 @@ affiché.
 | Tests multiples (un par ligne : t, t apparié, Mann-Whitney), graphique en volcan | type « Tests multiples (volcan) » ; onglet **« Tests multiples »** |
 | Valeurs aberrantes (Grubbs, ROUT) | section **« Statistiques »**, **« Aberrantes »** ; résultats dans l'onglet **« Aberrantes »** |
 | Tableau de contingence (Fisher, khi²) | type « Contingence (effectifs) » ; odds ratio, risque relatif et V de Cramér dans l'onglet **« Effets »** |
+| Régression de Cox | type « Survie (Kaplan-Meier) », **« Régression de Cox »** et les covariables ; rapports de risques dans l'onglet **« Cox »** |
 | Survie (Kaplan-Meier, log-rank) | type « Survie (Kaplan-Meier) » ; médiane de survie dans **« Descriptives »** |
 | Régression non linéaire | section **« Ajustement de courbe »**, **« Modèle »** ; paramètres, R² et erreurs dans l'onglet **« Ajustements »** |
 | Dose-réponse asymétrique (5PL) | **« Modèle »** : « Dose-réponse 5PL asymétrique (X linéaire) » ou « Dose-réponse 5PL asymétrique (X = log concentration) » |
@@ -131,16 +133,16 @@ figure et ses tests, sans Plotea ni Prism.
 
 Pour ne pas le découvrir au milieu d'une analyse :
 
-- les tableaux **Parties d'un tout** et **Variables multiples** sont
-  importés, mais pas encore tracés ;
-- les tableaux Colonnes ou Groupés saisis avec des **limites haute et
-  basse** sont importés, mais pas encore tracés (moyenne / SD, SEM ou CV,
-  avec ou sans N, le sont) ;
+- les tableaux **Variables multiples** sont importés, mais pas encore
+  tracés ;
+- les tableaux **XY** saisis avec des limites haute et basse ou un CV sont
+  tracés sans ces barres d'erreur ;
 - **modèle mixte** : un ou deux facteurs, pas trois ; **modèle imbriqué** :
   un seul (à deux facteurs, les moyennes par sujet sont comparées) ;
 - **ROUT** : sur les groupes, pas encore sur les points d'une courbe
   ajustée ;
-- pas de **régression de Cox** ;
+- **régression de Cox** : ni interactions, ni covariables qui changent avec le
+  temps ;
 - **pondération** en 1/Y et 1/Y² seulement, ni 1/X ni 1/X² ;
 - **puissance** : ni la survie, ni les corrélations, ni les groupes de tailles
   inégales.

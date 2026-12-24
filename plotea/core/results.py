@@ -8,7 +8,7 @@ from __future__ import annotations
 import math
 
 from ..i18n import tr
-from . import fitting, plotting
+from . import cox, fitting, plotting
 from .enums import FIT_WEIGHT
 
 #: Columns whose values are Plotea's own words (test names, ANOVA sources)
@@ -65,6 +65,10 @@ def effects(info) -> list[dict]:
             + list(getattr(info, "agreement", []) or []))
 
 
+def cox_rows(info) -> list[dict]:
+    return cox.table(info.cox) if getattr(info, "cox", None) else []
+
+
 def tables(info) -> list[tuple[str, list[dict], str]]:
     """(title, rows, column whose small values matter), without the empty."""
     every = [("Descriptives", info.descriptives, ""),
@@ -77,6 +81,8 @@ def tables(info) -> list[tuple[str, list[dict], str]]:
              ("ROC", info.rocs, "p (AUC = 0,5)"),
              ("Corrélation", info.correlations, "p"),
              ("Tests multiples", info.multiple, "p ajusté"),
+             ("Parties", info.parts, ""),
+             ("Cox", cox_rows(info), "p"),
              ("Aberrantes", info.outliers, "p")]
     return [(title, list(rows), key) for title, rows, key in every if rows]
 
@@ -111,6 +117,8 @@ def headline(info, spec=None) -> list[str]:
             head.append(f"{tr(name)}: p = {p:.4g}")
         else:
             head.append(f"{tr(name)}: stat = {stat:.4g}, p = {p:.4g}")
+    if getattr(info, "cox", None):
+        head.append(cox.summary_line(info.cox))
     ranked = getattr(info, "friedman", None) or {}
     if ranked:
         head.append((tr("{n} sujets complets, p exact") if ranked["exact"]

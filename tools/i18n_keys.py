@@ -90,10 +90,12 @@ def runtime_keys() -> set[str]:
     import numpy as np
 
     from plotea.core import (
+        cox,
         demo,
         enums,
         export,
         fitting,
+        parts,
         plotting,
         pzfx,
         stats,
@@ -120,6 +122,14 @@ def runtime_keys() -> set[str]:
     keys.update(pzfx.UNPLOTTED.values())
     keys.update(stats.TEST_LABELS.values())
     keys.update(export.FORMATS)
+    keys.update(parts.TESTS)
+    found = cox.fit(np.arange(1, 9), np.ones(8),
+                    np.eye(8)[:, [2, 5]])
+    keys.update(cox.table(cox.Model(found, [
+        cox.Term("a", ["b", "c"], "d", [0, 1])]))[0])
+    whole = parts.Whole(["a", "b"], {"x": np.ones(2), "y": np.ones(2)}, True,
+                        np.full(2, 0.5))
+    keys.update(parts.table(whole)[0])
     keys.update(plotting.HIST_LABELS.values())
     keys.update({"ANOVA à un facteur", "Kruskal-Wallis", "Log-rank",
                  "ANOVA 2 facteurs", "ANOVA à mesures répétées", "ANOVA"})

@@ -110,6 +110,7 @@ nombres, et refuse ceux qui demandent les mesures.
 | Deux facteurs : même ANOVA qu'avec les mesures, effectifs inégaux compris | identité | `test_summary.py::test_two_factors_give_the_same_anova` |
 | t et t de Welch = `scipy.stats.ttest_ind_from_stats` | calcul indépendant | `test_summary.py::test_t_tests_agree_with_scipy_from_the_same_numbers` |
 | SD, SEM et IC 95 % se déduisent l'un de l'autre | calcul indépendant | `test_summary.py::test_each_error_gives_the_two_others` |
+| Limites haute et basse dessinées telles quelles, sans comparaison | comportement | `test_summary.py::test_limits_are_drawn_as_they_are` |
 | Rangs et appariement refusés, sans résultat affiché | comportement | `test_summary.py::test_what_needs_the_values_is_refused` |
 
 ## Corrections des comparaisons multiples
@@ -211,12 +212,19 @@ vérifier.
 ## Survie
 
 Kaplan-Meier, bande de confiance de Greenwood sur l'échelle log(−log),
-test du log-rank.
+test du log-rank, régression de Cox.
 
 | Ce qui est vérifié | Comment | Test |
 |---|---|---|
 | La courbe publiée de l'essai 6-MP contre placebo (Freireich, *Blood* 1963) | données publiées | `test_survival.py::test_kaplan_meier_matches_the_published_curve` |
 | Le log-rank publié du même essai | données publiées | `test_survival.py::test_logrank_matches_the_published_value` |
+| Régression de Cox : coefficients, erreurs types et rapport de vraisemblance du même essai, avec le sexe et les globules blancs | sorties de R publiées (cours BST 222, D. Rocke, UC Davis) | `test_cox.py::test_the_leukaemia_trial_as_r_prints_it` |
+| Cox stratifié : intervalles, tests de Wald et du score, concordance, vraisemblance | sorties de R publiées | `test_cox.py::test_stratified_by_sex` |
+| Risques proportionnels (Grambsch-Therneau), par variable et global = `cox.zph` | sorties de R publiées | `test_cox.py::test_proportional_hazards_as_cox_zph` |
+| Méthode d'Efron : exemple à solution exacte de Therneau (notice de validation de `survival`) | résultat publié | `test_cox.py::test_therneaus_example_worked_by_hand` |
+| Test du score de deux groupes = log-rank, sans ex æquo | identité | `test_cox.py::test_the_score_test_of_two_groups_is_the_log_rank` |
+| Effets connus retrouvés, 95 % des intervalles les contiennent, 5 % de fausses alertes | simulation (400 essais) | `test_cox.py::test_simulated_effects_are_found_and_covered` |
+| Pas de chiffre quand il n'y en a pas (variable constante ou redondante, catégorie sans événement) | comportement | `test_cox.py::test_what_has_no_answer_is_refused` |
 | Une censure n'est comptée ni comme décès ni comme survie | comportement | `test_survival.py::test_censoring_is_neither_death_nor_survival` |
 
 ## Tableaux de contingence
@@ -231,6 +239,18 @@ odds ratio (Woolf) et risque relatif (Katz) avec leurs IC 95 %, V de Cramér.
 | p = 0,486 sur la dégustation de thé de Fisher | données publiées | `test_contingency.py::test_fisher_on_the_lady_tasting_tea` |
 | Correction de Yates | calcul indépendant | `test_contingency.py::test_yates_correction_worked_out_by_hand` |
 | V de Cramér | calcul indépendant | `test_contingency.py::test_cramers_v_from_its_definition` |
+
+## Parties d'un tout
+
+| Ce qui est vérifié | Comment | Test |
+|---|---|---|
+| Khi² d'ajustement : les 556 pois de Mendel (1866) contre 9 : 3 : 3 : 1, khi² = 0,470, 3 ddl, p = 0,925 | résultat publié | `test_parts.py::test_mendels_peas_follow_his_law` |
+| Khi² et test binomial exact = SciPy, sur des tableaux tirés au hasard | calcul indépendant | `test_parts.py::test_the_test_is_scipys` |
+| Intervalle de confiance d'une part (score de Wilson) = SciPy, de 0 à 100 % | calcul indépendant | `test_parts.py::test_wilsons_interval_is_scipys` |
+| Ni intervalle ni test sur des pourcentages | comportement | `test_parts.py::test_percentages_get_neither_interval_nor_test` |
+
+Sur des pourcentages déjà calculés, Plotea ne donne ni intervalle ni test :
+sans le nombre de sujets, ils n'auraient pas de sens.
 
 ## Ajustement et comparaison de courbes
 

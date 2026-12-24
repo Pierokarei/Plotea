@@ -158,6 +158,10 @@ def settings(spec: PlotSpec, info) -> list[tuple[str, str]]:
         if info.fits and spec.fit_weight != "none":
             pairs.append((tr("Pondération"),
                           tr(FIT_WEIGHT.label(spec.fit_weight))))
+    if t == "parts":
+        pairs.append((tr("Répartition attendue"), (
+            spec.parts_expected or tr("(parts égales)"))
+            if spec.parts_test else ""))
     if t == "volcano":
         pairs += [(tr("Test"), tr(VOLCANO_TEST.label(spec.volcano_test))),
                   (tr("Correction"),
@@ -168,9 +172,14 @@ def settings(spec: PlotSpec, info) -> list[tuple[str, str]]:
                    f"{spec.volcano_min:g}" if spec.volcano_min else "")]
     if t == "survival":
         pairs.append((tr("Événement (1/0)"), spec.event_col))
+        if info.cox:
+            pairs += [(tr("Régression de Cox"),
+                       ", ".join(t.name for t in info.cox.terms)),
+                      (tr("Stratifier par"), info.cox.strata)]
     if spec.uses_summary:
         pairs += [(tr("Moyennes déjà calculées"), " - ".join(
-                      x for x in (spec.summary_err, tr(SUMMARY_KIND.label(
+                      x for x in (spec.summary_err, spec.summary_low
+                                  if spec.uses_limits else "", tr(SUMMARY_KIND.label(
                           spec.summary_kind))) if x)),
                   (tr("Effectif (n)"), spec.summary_n)]
     if spec.is_categorical and not spec.uses_summary:

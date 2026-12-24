@@ -176,6 +176,51 @@ def french_left(window, catalogue):
     return found
 
 
+def spilling(window) -> dict:
+    """The sections of the settings panel wider than what is seen of it."""
+    from PyQt6.QtWidgets import QScrollArea
+
+    from plotea.ui.widgets import CollapsibleSection
+
+    area = window.inspector.findChild(QScrollArea)
+    # as narrow as the panel may be made
+    seen = window.dock_inspector.minimumWidth() - (
+        window.dock_inspector.width() - area.viewport().width())
+    inner = area.widget()
+    return {s._button.text().strip(): s.minimumSizeHint().width()
+            for s in window.inspector.findChildren(CollapsibleSection)
+            if s.isVisibleTo(inner) and s.minimumSizeHint().width() > seen}
+
+
+@pytest.mark.parametrize("language", ["fr", "en"])
+def test_the_settings_panel_never_spills_over(language, closer):
+    """It has no horizontal scroll bar: a single long choice in a list used
+    to push the right-hand side of every section out of reach."""
+    from plotea.core import demo
+    from plotea.core.plotspec import PlotSpec
+    from plotea.ui.main_window import MainWindow
+
+    i18n.set_language(language)
+    window = MainWindow()
+    try:
+        window.resize(1500, 950)
+        window.show()
+        for name, make in demo.EXAMPLES.items():
+            table = window.project.add_dataset(make())
+            spec = window.project.add_plot(PlotSpec(
+                **{**table.meta["plot"], "name": "G", "dataset": table.name}))
+            window._sync_tabs(window.project.plots.index(spec))
+            window._sync_inspector()
+            app.processEvents()
+            assert not spilling(window), name
+        combo = window.inspector.cmb_test
+        assert combo.view().minimumWidth() > combo.minimumSizeHint().width()
+        assert combo.width() > 1.3 * combo.minimumSizeHint().width()
+    finally:
+        closer(window)
+        i18n.set_language("fr")
+
+
 def test_the_english_window_has_no_french_left(english, catalogue, closer):
     from plotea.ui.main_window import MainWindow
 
@@ -184,7 +229,7 @@ def test_the_english_window_has_no_french_left(english, catalogue, closer):
         window.show()
         for plot_type in ("bar", "line", "histogram", "box", "violin",
                           "survival", "contingency", "paired", "bland_altman", "heatmap",
-                          "roc"):
+                          "roc", "volcano", "parts"):
             window.current_spec().plot_type = plot_type
             window._sync_inspector()
             window._render_now()

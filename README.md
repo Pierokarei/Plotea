@@ -40,10 +40,10 @@ tout texte d'interface sans traduction.
 | | |
 |---|---|
 | **Import** | CSV, TSV, TXT (séparateur et décimale détectés), Excel `.xlsx` / `.xlsm` / `.xls` multi-feuilles, collage depuis Excel, **fichiers GraphPad Prism `.pzfx`** |
-| **Types de graphiques** | courbes, nuages de points, histogrammes, boxplots, violin plots, barres avec erreurs (simples et groupées à deux facteurs), **courbes de survie Kaplan-Meier**, **tableaux de contingence** (barres empilées en pourcentages ou en effectifs), **avant/après apparié** (une ligne par sujet), **Bland-Altman** (concordance de deux méthodes de mesure), **cartes de chaleur** (valeurs, scores z, matrice de corrélation, classification hiérarchique), **courbes ROC** (aire sous la courbe de DeLong, seuil optimal, comparaison de marqueurs), **volcan** (un test par ligne : gènes, protéines) |
+| **Types de graphiques** | courbes, nuages de points, histogrammes, boxplots, violin plots, barres avec erreurs (simples et groupées à deux facteurs), **courbes de survie Kaplan-Meier**, **tableaux de contingence** (barres empilées en pourcentages ou en effectifs), **avant/après apparié** (une ligne par sujet), **Bland-Altman** (concordance de deux méthodes de mesure), **cartes de chaleur** (valeurs, scores z, matrice de corrélation, classification hiérarchique), **courbes ROC** (aire sous la courbe de DeLong, seuil optimal, comparaison de marqueurs), **volcan** (un test par ligne : gènes, protéines), **parties d'un tout** (camembert, anneau ou barre empilée, comparaison à une répartition attendue) |
 | **Thématiques** | Nature, Science, Cell, PNAS, Minimal, Grayscale - typographie, largeur de colonne et palette conformes aux instructions aux auteurs |
 | **Export** | SVG, PDF, EPS (vectoriels, texte éditable) · PNG, TIFF, JPEG jusqu'à 1200 dpi (600 dpi par défaut) |
-| **Statistiques** | t de Student / Welch / apparié, Mann-Whitney, Wilcoxon, **ANOVA de Welch ou de Brown-Forsythe + Games-Howell ou Dunnett T3**, ANOVA + Tukey, Kruskal-Wallis, **Dunnett vs contrôle**, **ANOVA à mesures répétées** (avec correction de Greenhouse-Geisser), **modèle mixte** quand des mesures manquent (REML, Kenward-Roger, un ou deux facteurs), **modèle imbriqué** pour plusieurs cellules ou puits par sujet, **Friedman + Dunn** (p exact pour les petits effectifs), **tests multiples** (un par ligne : t de Welch, de Student, apparié, Mann-Whitney), **log-rank** sur les courbes de survie, **test exact de Fisher et khi²** (avec ou sans correction de Yates) sur les tableaux de contingence, avec odds ratio, risque relatif et V de Cramér ; corrections Bonferroni / Šidák / Holm / Holm-Šidák / FDR ; **corrélation de Pearson ou de Spearman** avec IC 95 % ; **détection de valeurs aberrantes (Grubbs ou ROUT)** ; barres de significativité automatiques, y compris sur les barres groupées à deux facteurs |
+| **Statistiques** | t de Student / Welch / apparié, Mann-Whitney, Wilcoxon, **ANOVA de Welch ou de Brown-Forsythe + Games-Howell ou Dunnett T3**, ANOVA + Tukey, Kruskal-Wallis, **Dunnett vs contrôle**, **ANOVA à mesures répétées** (avec correction de Greenhouse-Geisser), **modèle mixte** quand des mesures manquent (REML, Kenward-Roger, un ou deux facteurs), **modèle imbriqué** pour plusieurs cellules ou puits par sujet, **Friedman + Dunn** (p exact pour les petits effectifs), **tests multiples** (un par ligne : t de Welch, de Student, apparié, Mann-Whitney), **log-rank** et **régression de Cox** (rapports de risques, risques proportionnels vérifiés) sur les courbes de survie, **test exact de Fisher et khi²** (avec ou sans correction de Yates) sur les tableaux de contingence, avec odds ratio, risque relatif et V de Cramér ; corrections Bonferroni / Šidák / Holm / Holm-Šidák / FDR ; **corrélation de Pearson ou de Spearman** avec IC 95 % ; **détection de valeurs aberrantes (Grubbs ou ROUT)** ; barres de significativité automatiques, y compris sur les barres groupées à deux facteurs |
 | **Ajustements** | linéaire, polynomial, exponentiel, logarithmique, puissance, Michaelis-Menten, Hill 4PL et **5PL asymétrique** (dose-réponse), gaussienne, sigmoïde - ajustés sur chaque réplicat comme Prism, avec R², erreurs types et bande de confiance 95 % ; **pondération 1/Y ou 1/Y²** ; **comparaison de courbes** par le test F de Prism (« l'EC50 de A diffère-t-elle de celle de B ? », ou une seule courbe pour toutes les séries) ; **dosage sur gamme étalon** (ELISA, Bradford, qPCR) : concentration des échantillons inconnus avec IC 95 %, réplicats moyennés, facteur de dilution, sans extrapolation hors des étalons ; **aire sous la courbe** (méthode des trapèzes, ligne de base Y = 0, première valeur ou valeur fixée, erreur type de Bailer) avec une aire par sujet et comparaison des groupes en un clic |
 | **Figures composites** | plusieurs graphiques sur une même figure, grille au choix, lettres A/B/C automatiques, axes partageables |
 | **Transformations** | % du contrôle, normalisation 0-100, log10 / ln / log2, score z, soustraction de la ligne de base, rapport à une colonne, moyenne des réplicats |
@@ -273,6 +273,11 @@ tests de rangs, les tests appariés, la normalité et les valeurs aberrantes
 demandent les mesures : Plotea le dit au lieu de les calculer. Exemple
 « Résumés publiés (moyenne, SD, n) ».
 
+Si l'article donne une **limite haute et une limite basse** (un intervalle,
+des extrêmes), choisissez cet écart : les barres d'erreur vont exactement
+jusque-là, même asymétriques. Ces limites ne disent pas le SD : les groupes
+sont tracés, pas comparés.
+
 Pour des courbes avec des écarts-types déjà calculés, cochez les colonnes
 correspondantes dans **Colonnes d'erreur**, dans le même ordre que les
 séries Y.
@@ -364,7 +369,8 @@ graphique que Prism en aurait tiré quand Plotea sait le tracer :
 | Groupé | barres groupées (ligne × colonne) |
 | Survie | courbes de Kaplan-Meier avec le log-rank |
 | Contingence | barres empilées, test exact de Fisher ou khi² |
-| Parties d'un tout, variables multiples… | les données seules, pour l'instant |
+| Parties d'un tout | camembert, avec l'effectif et la part de chaque partie |
+| Variables multiples | les données seules, pour l'instant |
 
 Les valeurs exclues dans Prism sont laissées de côté, comme Prism le fait,
 et comptées dans le message de fin d'import. Les graphiques et analyses de
@@ -487,6 +493,22 @@ Mann-Whitney demande assez de valeurs : à trois contre trois, il ne peut rien
 montrer, et Plotea le dit. Le tableau complet est dans l'onglet **Tests
 multiples** ; exemple « Protéome ».
 
+### Parties d'un tout
+
+Quelle part prend chaque catégorie : types cellulaires, génotypes, causes. Le
+graphique **Parties d'un tout** les montre en camembert, en anneau ou en
+barre empilée, avec le pourcentage, la valeur ou les deux. Une ligne par
+partie, son nom dans « Grouper par » et sa valeur dans « Valeurs Y » ;
+plusieurs colonnes font autant de graphiques côte à côte. Sans colonne de
+valeurs, Plotea compte les lignes.
+
+Si vos valeurs comptent des sujets, cochez **Ce sont des effectifs** : chaque
+part reçoit son intervalle de confiance à 95 %, et **Comparer à une
+répartition** la confronte à une théorie (9 : 3 : 3 : 1, ou des parts égales)
+par un khi² d'ajustement, ou un test binomial exact pour deux parties. Sur
+des pourcentages, ni l'un ni l'autre n'aurait de sens : Plotea ne les donne
+pas. Exemple « Pois de Mendel ».
+
 ### Valeurs aberrantes
 
 L'onglet **Aberrantes** du panneau Analyses signale, groupe par groupe, les
@@ -511,6 +533,24 @@ sommes de carrés supplémentaires, celui de Prism : la même courbe avec ce
 paramètre commun s'ajuste-t-elle nettement moins bien ? Il est calculé sur
 chaque réplicat, et le résultat s'affiche sur la figure et dans l'onglet
 Ajustements, avec la valeur de chaque série et la valeur commune.
+
+### Survie avec plusieurs variables (régression de Cox)
+
+Deux groupes de patients qui diffèrent aussi par l'âge ou le stade ne se
+comparent pas par leurs seules courbes. Sur un graphique de **survie**,
+cochez **Régression de Cox** et les covariables à prendre en compte : Plotea
+donne le **rapport de risques** de chaque variable à autres variables égales,
+son intervalle de confiance à 95 % et son p, dans l'onglet **Cox**. Un nombre
+compte par unité, un texte par catégorie ; « Référence » choisit le groupe
+auquel les autres sont comparés, et **Tracer ▸ Rapports de risques** dessine
+le graphique en forêt des articles.
+
+Le modèle suppose que chaque effet reste le même du début à la fin du suivi.
+Plotea le vérifie (test de Grambsch et Therneau) et le dit quand une variable
+s'en écarte ; « Stratifier par » lui donne alors son propre risque de base.
+Il prévient aussi quand les événements sont trop peu nombreux, et refuse de
+donner un chiffre qui n'existe pas (une catégorie sans aucun événement).
+Exemple « Cohorte ajustée sur l'âge et le stade ».
 
 ### Dosage sur gamme étalon
 
@@ -655,6 +695,8 @@ plotea/
     plotting.py    rendu matplotlib de chaque type de graphique
     stats.py       tests, corrections de multiplicité, formatage des p
     fitting.py     modèles d'ajustement et bandes de confiance
+    cox.py         régression de Cox et risques proportionnels
+    parts.py       parties d'un tout, répartition attendue
     export.py      écriture SVG / PDF / EPS / PNG / TIFF
     script.py      la figure et ses tests en script Python autonome
     script_parts.py fonctions recopiées dans ces scripts
@@ -710,8 +752,8 @@ publié) et le test qui vérifie que Plotea la calcule correctement.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # série rapide, sans fenêtre : 1825 tests, ~2 min
-pytest                      # 2238 tests, environ 8 minutes
+pytest -m "not gui"         # série rapide, sans fenêtre : 1952 tests, ~2 min
+pytest                      # 2374 tests, environ 8 minutes
 pytest tests/test_anova.py  # une seule suite
 pytest -k paired            # un seul sujet (les tests appariés)
 ```
@@ -745,6 +787,8 @@ avant chaque commit, et la CI lance toujours la suite complète.
 | `test_heatmap.py` | cartes de chaleur : scores z, corrélation, regroupement, échelles |
 | `test_standard_curve.py` | dosage sur gamme étalon : 4PL résolu à la main, intervalle de prédiction inverse classique, dilutions, hors gamme |
 | `test_auc.py` | aire sous la courbe : trapèzes, croisements de la ligne de base, erreur de Bailer, couverture simulée |
+| `test_cox.py` | régression de Cox : sorties publiées de R (`survival`, `cox.zph`), exemple de Therneau résolu à la main, couverture et fausses alertes simulées, graphique en forêt |
+| `test_parts.py` | parties d'un tout : pois de Mendel, khi² et binomial contre SciPy, intervalles de Wilson, dessin, import Prism |
 | `test_roc.py` | courbes ROC : aire publiée de Hanley et McNeil, DeLong, Youden, Wilson, test apparié simulé |
 | `test_columns_tables.py` | colonnes renommées, tables renommées, dupliquées, supprimées, exemples ouverts comme prévu |
 | `test_table_switch.py` | chaque table retrouve son graphique, tableau affiché et données identiques |
