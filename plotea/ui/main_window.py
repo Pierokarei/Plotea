@@ -214,6 +214,8 @@ class MainWindow(QMainWindow):
         self.data_panel.dataEdited.connect(
             lambda: self._begin_edit("Modification des données", deep=True))
         self.data_panel.dataEdited.connect(self.schedule_render)
+        self.data_panel.told.connect(
+            lambda note: self.statusBar().showMessage(note, 10000))
         self.data_panel.importRequested.connect(self.import_data)
         self.data_panel.addTableRequested.connect(self.add_table)
         self.data_panel.transformRequested.connect(self.transform_data)

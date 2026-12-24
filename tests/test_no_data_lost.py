@@ -114,6 +114,24 @@ def test_a_word_corrected_gives_the_numbers_back():
     assert list(model.dataframe()["v"]) == [1.5, 2.5, 3.5]
 
 
+@pytest.mark.parametrize("column,text,said", [
+    ([1.5, 2.0], "1,234", "1.234, pas 1234"),
+    ([1.5, 2.0], "1,23", ""),
+    ([1.5, 2.0], "1.234", ""),
+    ([1.5, 2.0], "05", "« 05 »"),
+    (["a", "b"], "1,234", ""),
+    (["a", "b"], "05", ""),
+    ([np.nan, np.nan], "05", "Gardé comme du texte"),
+])
+def test_a_cell_typed_says_how_it_was_read(column, text, said):
+    model = DataFrameModel(pd.DataFrame({"v": column}))
+    told = []
+    model.told.connect(told.append)
+    model.setData(model.index(0, 0), text, EDIT)
+    assert len(told) == bool(said), told
+    assert said in "".join(told)
+
+
 def test_an_ambiguous_number_is_not_read_in_passing():
     """Correcting one cell must not turn "1,234" into 1234 in another."""
     model = DataFrameModel(pd.DataFrame({"v": ["<0,01", "1,234"]}))
@@ -211,6 +229,123 @@ def test_the_block_starts_at_the_top_left_of_the_selection(panel):
     assert panel.model.dataframe()["n"].tolist() == [1, 77, 3, 4]
 
 
+def deciding(monkeypatch, value) -> list:
+    """Press the button showing this value; the questions asked, as text."""
+    asked = []
+
+    def exec_(box):
+        asked.append(box.text())
+        texts = [b.text() for b in box.buttons()]
+        assert value in texts, texts
+        pressed = box.buttons()[texts.index(value)]
+        monkeypatch.setattr(QMessageBox, "clickedButton", lambda _: pressed)
+
+    monkeypatch.setattr(QMessageBox, "exec", exec_)
+    return asked
+
+
+@pytest.mark.parametrize("value,read", [
+    ("1.234", [1.234, 5.678]), ("1234", [1234, 5678])])
+def test_pasting_asks_what_an_ambiguous_number_is(panel, monkeypatch,
+                                                  value, read):
+    """"1,234" became 1.234 without a word, a thousandth of what was meant
+    where commas separate thousands."""
+    asked = deciding(monkeypatch, value)
+    frame = paste(panel, "1,234\t2,345\n5,678\t6,789", row=0, column=2)
+    assert len(asked) == 1, "une seule question pour tout le bloc"
+    assert "1,234" in asked[0]
+    assert frame["v"].tolist() == [*read, 3.5, 4.5]
+    assert frame["Col4"].tolist()[0] == (2.345 if value == "1.234" else 2345)
+
+
+def test_a_question_left_unanswered_changes_nothing(window, panel,
+                                                    monkeypatch):
+    before = panel.model.dataframe().copy()
+    steps = []
+    panel.aboutToEdit.connect(lambda: steps.append(True))
+    asked = deciding(monkeypatch, "Annuler")
+    after = paste(panel, "1,234\tx\n5,678\ty", row=3, column=2)
+    assert len(asked) == 1 and not steps
+    pd.testing.assert_frame_equal(after, before)
+
+
+@pytest.mark.parametrize("text,column,values", [
+    ("1,234\n0,5", 2, [1.234, 0.5, 3.5, 4.5]),          # its own column
+    ("1,234\t0,5\n5,678\t1,5", 2, [1.234, 5.678, 3.5, 4.5]),   # the next
+    ("1,234\t<0,01\n5,678\tx", 2, [1.234, 5.678, 3.5, 4.5]),
+    ("1.234\n5.678", 2, [1.234, 5.678, 3.5, 4.5]),
+    ("1 234\n5 678", 2, [1234, 5678, 3.5, 4.5])])
+def test_pasting_asks_nothing_when_the_block_tells(panel, monkeypatch, text,
+                                                   column, values):
+    monkeypatch.setattr(QMessageBox, "exec", lambda box: pytest.fail(
+        box.text()))
+    assert paste(panel, text, column=column)["v"].tolist() == values
+
+
+def test_pasting_among_names_asks_nothing(panel, monkeypatch):
+    monkeypatch.setattr(QMessageBox, "exec", lambda box: pytest.fail(
+        box.text()))
+    assert paste(panel, "1,234\n5,678")["g"].tolist() == [
+        "1,234", "5,678", "c", "d"]
+
+
+@pytest.mark.parametrize("text", [
+    "Dose, mg\n1,234", "12.05.2026\n1,234", ",\n1,234"])
+def test_a_word_tells_nothing_of_decimals(panel, monkeypatch, text):
+    asked = deciding(monkeypatch, "1234")
+    assert 1234 in paste(panel, text, column=2)["v"].tolist()
+    assert len(asked) == 1
+
+
+def test_a_dot_is_doubted_where_commas_are_decimals(panel, monkeypatch):
+    asked = deciding(monkeypatch, "1234")
+    frame = paste(panel, "0,5\t1.234\n1,5\t5.678", column=1)
+    assert len(asked) == 1 and "1.234" in asked[0]
+    assert frame["n"].tolist() == [0.5, 1.5, 3, 4]
+    assert frame["v"].tolist() == [1234, 5678, 3.5, 4.5]
+
+
+def test_codes_pasted_stay_codes(window, panel):
+    """In an empty column, or over all the numbers of another; among other
+    numbers they are numbers, and it is said."""
+    assert paste(panel, "01\n02\n03\n10", column=1)["n"].tolist() == [
+        "01", "02", "03", "10"]
+    assert "« 01 »" in window.statusBar().currentMessage()
+    frame = paste(panel, "01\n02", column=2)
+    assert frame["v"].tolist() == [1, 2, 3.5, 4.5]
+    assert "Lu comme un nombre" in window.statusBar().currentMessage()
+    panel.model.add_column()
+    assert paste(panel, "07\n08", column=3)["Col4"].tolist()[:2] == [
+        "07", "08"]
+
+
+def test_a_zero_in_front_of_a_measurement_is_no_code(panel):
+    panel.model.add_column()
+    assert paste(panel, "01\n1,5\n02", column=3)["Col4"].tolist()[:3] == [
+        1, 1.5, 2]
+
+
+def test_a_column_that_tells_its_decimals_ignores_the_answer(panel,
+                                                             monkeypatch):
+    """The answer is for the numbers in doubt, not for the others."""
+    asked = deciding(monkeypatch, "1234")
+    frame = paste(panel, "1,234\t1,234\t0.5\n5,678\t12,5\t1.5", column=1)
+    assert len(asked) == 1
+    assert frame["n"].tolist() == [1234, 5678, 3, 4]
+    assert frame["v"].tolist() == [1.234, 12.5, 3.5, 4.5]
+    assert frame["Col4"].tolist()[:2] == [0.5, 1.5]
+
+
+def test_a_column_of_dates_asks_nothing_of_numbers():
+    frame = pd.DataFrame({"d": pd.to_datetime([None, None])})
+    assert cells.doubt_in(frame, 0, [0], ["1,234"]) is None
+
+
+def test_the_window_shows_how_a_typed_number_was_read(window, panel):
+    panel.model.setData(panel.model.index(0, 2), "1,234", EDIT)
+    assert "1.234, pas 1234" in window.statusBar().currentMessage()
+
+
 def test_a_cell_holding_a_line_break_stays_one_cell(panel):
     frame = paste(panel, '"une\nnote"\t5\nautre\t6')
     assert frame["g"].tolist()[:2] == ["une\nnote", "autre"]
@@ -257,6 +392,19 @@ def test_converting_asks_before_it_erases(panel, monkeypatch, answer, kept):
         assert held.iloc[0] == 1.5 and held.iloc[1:].isna().all()
 
 
+@pytest.mark.parametrize("value,held", [
+    ("1.234", [1.234, 5.678]), ("1234", [1234, 5678]),
+    ("Annuler", ["1,234", "5,678"])])
+def test_converting_asks_what_an_ambiguous_number_is(panel, monkeypatch,
+                                                     value, held):
+    panel.model.set_dataframe(pd.DataFrame({"v": ["1,234", "5,678"]}))
+    asked = deciding(monkeypatch, value)
+    picking(monkeypatch, "Convertir en numérique")
+    panel._header_menu(QPoint(5, 5))
+    assert len(asked) == 1
+    assert panel.model.dataframe()["v"].tolist() == held
+
+
 def test_transposing_repeated_names_keeps_every_column(panel, monkeypatch):
     panel.model.set_dataframe(pd.DataFrame(
         {"g": ["a", "a", "b"], "v": [1.0, 2.0, 3.0]}))
@@ -292,6 +440,35 @@ def test_codes_keep_their_zeros(read):
     assert frame["id"].tolist() == ["001", "010"]
     assert frame["ean"].iloc[0] == "012345678901234567"
     assert frame["v"].tolist() == [1, 2]
+
+
+def test_two_digit_codes_keep_their_zero_and_it_is_said(read):
+    """Subjects "01" and "02" became 1 and 2."""
+    table = read("sujet;n;heure;v\n01;0;00;1,5\n02;10;12;2,5\n10;7;5;0\n")
+    assert table.df["sujet"].tolist() == ["01", "02", "10"]
+    assert table.df["heure"].tolist() == ["00", "12", "5"]
+    assert table.df["n"].tolist() == [0, 10, 7]
+    assert "« 01 »" in table.notes and "« n »" not in table.notes
+
+
+@pytest.mark.parametrize("text,values,said", [
+    ("v;w\n1,234;0,5\n5,678;1\n", [1.234, 5.678], False),
+    ("v;w\n1.234;0,5\n5.678;1\n", [1234, 5678], True),
+    ('v,w\n"1,234",0.5\n"5,678",1\n', [1234, 5678], True),
+    ("v;w\n1,234;12.05.2026\n5,678;13.05.2026\n", [1.234, 5.678], True),
+    ('v,w\n"1,234","0,5"\n"5,678",1\n', [1.234, 5.678], False)])
+def test_the_other_columns_tell_the_decimal_mark(read, text, values, said):
+    table = read(text)
+    assert table.df["v"].tolist() == values
+    assert ("vérifiez la décimale" in table.notes) is said, table.notes
+
+
+def test_a_doubt_comes_before_the_other_notes(read):
+    """The window shows six lines: the one that matters was cut off."""
+    codes = ";".join(f"c{i}" for i in range(8))
+    table = read(f"{codes};v\n" + "01;" * 8 + "1,234\n" + "02;" * 8
+                 + "5,678\n")
+    assert "1,234" in table.notes.splitlines()[0]
 
 
 def test_values_left_out_are_named(read):

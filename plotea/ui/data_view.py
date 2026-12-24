@@ -39,6 +39,7 @@ class DataFrameModel(QAbstractTableModel):
     aboutToChange = pyqtSignal()          # before an edit: undo starts here
     columnRenamed = pyqtSignal(str, str)  # old name, new name
     dataChangedExternally = pyqtSignal()
+    told = pyqtSignal(str)                # how what was typed was read
 
     def __init__(self, df: pd.DataFrame | None = None, parent=None):
         super().__init__(parent)
@@ -80,9 +81,12 @@ class DataFrameModel(QAbstractTableModel):
         if str(value) == self.data(index, role):
             return True               # opened and left as it was
         self.aboutToChange.emit()
-        cells.write(self._df, index.column(), [index.row()], [str(value)])
+        note = cells.write(self._df, index.column(), [index.row()],
+                           [str(value)])
         self.dataChanged.emit(index, index)
         self.dataChangedExternally.emit()
+        if note:
+            self.told.emit(note)
         return True
 
     def flags(self, index):
@@ -211,6 +215,31 @@ def _copied(value) -> str:
     return text
 
 
+def ask_decimal(parent, doubt: cells.Doubt) -> str:
+    """The decimal mark meant in "1,234", or "" when nothing is to be done.
+
+    The two values are the two answers: nobody has to think about marks."""
+    box = QMessageBox(parent)
+    box.setIcon(QMessageBox.Icon.Question)
+    box.setWindowTitle(tr("Plotea"))
+    first, second = doubt.value(","), doubt.value(".")
+    box.setText(tr("« {text} » peut se lire {first} ou {second}. Quelle est "
+                   "la bonne valeur ?").format(text=doubt.text, first=first,
+                                               second=second))
+    box.setInformativeText(tr("Les autres nombres écrits de cette façon "
+                              "seront lus de même."))
+    answers = {}
+    for mark, value in ((",", first), (".", second)):
+        button = box.addButton(value, QMessageBox.ButtonRole.AcceptRole)
+        answers[button] = mark
+        if mark == doubt.mark:
+            box.setDefaultButton(button)
+    box.setEscapeButton(box.addButton(tr("Annuler"),
+                                      QMessageBox.ButtonRole.RejectRole))
+    box.exec()
+    return answers.get(box.clickedButton(), "")
+
+
 class DataPanel(QWidget):
     """Left dock: the dataset list on top, the editable table below."""
 
@@ -224,6 +253,7 @@ class DataPanel(QWidget):
     importRequested = pyqtSignal()
     addTableRequested = pyqtSignal()
     transformRequested = pyqtSignal()
+    told = pyqtSignal(str)               # how what was written was read
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -232,6 +262,7 @@ class DataPanel(QWidget):
         self.model.aboutToChange.connect(self.aboutToEdit)
         self.model.columnRenamed.connect(self._on_column_renamed)
         self.model.dataChangedExternally.connect(self._on_model_edited)
+        self.model.told.connect(self.told)
 
         self.list = QListWidget()
         self.list.setMaximumHeight(122)
@@ -417,28 +448,56 @@ class DataPanel(QWidget):
         text = QApplication.clipboard().text()
         if not text.strip():
             return
-        self.aboutToEdit.emit()
         sel = self.table.selectedIndexes()
         r0 = min((i.row() for i in sel), default=0)
         c0 = min((i.column() for i in sel), default=0)
         df = self.model.dataframe()
         rows = _pasted(text)
+        width = max(map(len, rows))
+        block = []                 # for each column: its rows, its texts
+        for dc in range(width):
+            filled = [(r0 + dr, row[dc]) for dr, row in enumerate(rows)
+                      if dc < len(row)]
+            block.append(([r for r, _ in filled], [t for _, t in filled]))
+        seen = cells.decimal_among([texts for _, texts in block])
+        doubts = self._doubts(df, c0, block, seen)
+        decimal = ""
+        if doubts:
+            decimal = ask_decimal(self, next(iter(doubts.values())))
+            if not decimal:
+                return
+        self.aboutToEdit.emit()
         missing = r0 + len(rows) - len(df)
         if missing > 0:
             df = _with_rows(df, missing)
-        width = max(map(len, rows))
         while c0 + width > len(df.columns):       # nothing is left out
             n = len(df.columns) + 1
             while f"Col{n}" in df.columns:
                 n += 1
             df[f"Col{n}"] = np.nan
-        for dc in range(width):
-            filled = [(r0 + dr, row[dc]) for dr, row in enumerate(rows)
-                      if dc < len(row)]
-            cells.write(df, c0 + dc, [r for r, _ in filled],
-                        [cell for _, cell in filled])
+        notes = [cells.write(df, c0 + dc, at, texts,
+                             decimal if dc in doubts else "", seen)
+                 for dc, (at, texts) in enumerate(block)]
         self.model.set_dataframe(df)
         self._on_model_edited()
+        notes = [note for note in dict.fromkeys(notes) if note]
+        if notes:
+            self.told.emit(" ".join(notes))
+
+    @staticmethod
+    def _doubts(df: pd.DataFrame, first: int, block: list,
+                seen: str) -> dict[int, cells.Doubt]:
+        """What could be read in two ways, by column of the block."""
+        found = {}
+        for dc, (at, texts) in enumerate(block):
+            if first + dc < len(df.columns):
+                doubt = cells.doubt_in(df, first + dc, at, texts, seen)
+            else:                          # a column yet to be added
+                doubt = cells.doubt_in(pd.DataFrame({"new": [np.nan]}), 0,
+                                       [0], texts, seen)
+            if doubt:
+                found[dc] = doubt
+        return found
 
     def _clear_selection(self):
         chosen = [(i.row(), i.column()) for i in self.table.selectedIndexes()]
@@ -474,7 +533,11 @@ class DataPanel(QWidget):
                 return
             self.model.setHeaderData(col, Qt.Orientation.Horizontal, new)
         elif act is to_num:
-            column, lost = cells.to_numbers(df.iloc[:, col])
+            doubt = cells.doubt_of(df.iloc[:, col])
+            decimal = ask_decimal(self, doubt) if doubt else ""
+            if doubt and not decimal:
+                return
+            column, lost = cells.to_numbers(df.iloc[:, col], decimal)
             if lost and QMessageBox.question(
                     self, tr("Plotea"),
                     tr("Ces valeurs ne sont pas des nombres et seront "

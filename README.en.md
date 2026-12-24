@@ -261,6 +261,22 @@ Dunnett give the same P values as with the measurements. Rank tests, paired
 tests, normality and outliers need the measurements: Plotea says so instead
 of computing them. Example "Published summaries (mean, SD, n)".
 
+### Ambiguous numbers and codes
+
+"1,234" is 1234 in the United States and 1.234 in France. Plotea relies on
+the other values of the table ("0.5" is enough to settle it). When nothing
+settles it:
+
+- on **import**, the preview says which value was taken; the **Decimal mark**
+  setting changes it before importing;
+- when **pasting** and in **Convert to numbers**, Plotea shows the two
+  possible values and asks which one is right;
+- when **typing**, the status bar says which value was taken.
+
+A column of codes starting with a zero ("01", "02") stays text, so that
+subjects keep their names. If they are numbers, such as times "00", "05",
+"10", right-click the column header, then **Convert to numbers**.
+
 ### Which analysis to choose?
 
 You know what you did, not always which test goes with it. The **Which
@@ -613,8 +629,8 @@ dataset) and the test that checks Plotea computes it correctly.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # quick run, no window: 1641 tests, ~2 min
-pytest                      # 2028 tests, about 8 minutes
+pytest -m "not gui"         # quick run, no window: 1656 tests, ~2 min
+pytest                      # 2063 tests, about 8 minutes
 pytest tests/test_anova.py  # a single suite
 pytest -k paired            # a single topic (paired tests)
 ```
@@ -669,7 +685,7 @@ commit, and the CI always runs the whole suite.
 | `test_safe_saving.py` | all-or-nothing saving (process killed mid-write), earlier versions and how long they are kept |
 | `test_session.py` | icon, remembered layout, last folder |
 | `test_right_results.py` | same fits whatever the unit (hours or seconds, µmol/L or mol/L), survival coded 0/1, 1/2 or yes/no, no two-way ANOVA with an empty combination, p-value corrections without the comparisons that cannot be made |
-| `test_no_data_lost.py` | a cell reopened without losing a digit, pasting with empty cells and extra columns, importing “NA”, “001” and “<0.01”, a table missing from a project, asking before a file is overwritten, one backup copy per window |
+| `test_no_data_lost.py` | a cell reopened without losing a digit, pasting with empty cells and extra columns, importing “NA”, “01” and “<0.01”, asking when “1,234” can be read in two ways, a table missing from a project, asking before a file is overwritten, one backup copy per window |
 | `test_hostile_files.py` | damaged or trap project refused, or repaired and said so, archive that fills the memory, Prism file with a DTD, infinite or constant values, unreadable formula, bounded log |
 | `test_script.py` | exported Python script: for each type of plot, test, model and correction, it runs, finds Plotea's results and draws the same figure; no setting of a project becomes code in it |
 | `test_analysis_report.py` | analysis report: same numbers as the panel, attached data true to their fingerprint, nothing of what must stay out |

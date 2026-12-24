@@ -124,13 +124,16 @@ def _table(names: list, columns: list[list], decimal: str,
     kept_rows = [i for i in range(count)
                  if not all(cells.is_blank(c[i]) for c in columns)]
     named, notes = [], []
+    seen = decimal or cells.decimal_among(columns)
     for name, column in zip(cells.unique_names(names), columns):
         read, said = cells.read_column(name, [column[i] for i in kept_rows],
-                                       decimal, likely)
+                                       decimal, likely, seen)
         if len(read) and read.isna().all():
             continue
         named.append((name, read))
         notes += said
+    # a doubt first: the window shows the first notes only
+    notes.sort(key=lambda note: not isinstance(note, cells.Doubtful))
     return pd.DataFrame(dict(named)), notes
 
 

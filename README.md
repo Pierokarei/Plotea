@@ -277,6 +277,22 @@ Pour des courbes avec des écarts-types déjà calculés, cochez les colonnes
 correspondantes dans **Colonnes d'erreur**, dans le même ordre que les
 séries Y.
 
+### Nombres ambigus et codes
+
+« 1,234 » vaut 1.234 en France et 1234 aux États-Unis. Plotea se fie aux
+autres valeurs du tableau (« 0,5 » suffit à trancher). Si rien ne tranche :
+
+- à l'**import**, l'aperçu indique la valeur retenue ; le réglage
+  **Décimale** permet de la changer avant d'importer ;
+- au **collage** et dans **Convertir en numérique**, Plotea montre les deux
+  valeurs possibles et demande laquelle est la bonne ;
+- à la **saisie**, la barre d'état indique la valeur retenue.
+
+Une colonne de codes à zéro initial (« 01 », « 02 ») reste du texte, pour que
+les sujets gardent leur nom. S'il s'agit de nombres, comme des heures « 00 »,
+« 05 », « 10 », faites un clic droit sur l'en-tête de la colonne, puis
+**Convertir en numérique**.
+
 ### Quelle analyse choisir ?
 
 Vous savez ce que vous avez fait, pas toujours quel test y correspond. Le
@@ -638,8 +654,8 @@ publié) et le test qui vérifie que Plotea la calcule correctement.
 
 ```bash
 pip install -e ".[dev]"
-pytest -m "not gui"         # série rapide, sans fenêtre : 1641 tests, ~2 min
-pytest                      # 2028 tests, environ 8 minutes
+pytest -m "not gui"         # série rapide, sans fenêtre : 1656 tests, ~2 min
+pytest                      # 2063 tests, environ 8 minutes
 pytest tests/test_anova.py  # une seule suite
 pytest -k paired            # un seul sujet (les tests appariés)
 ```
@@ -694,7 +710,7 @@ avant chaque commit, et la CI lance toujours la suite complète.
 | `test_safe_saving.py` | enregistrement tout ou rien (processus tué en pleine écriture), versions précédentes et leur conservation |
 | `test_session.py` | icône, disposition mémorisée, dernier dossier |
 | `test_right_results.py` | ajustements identiques quelle que soit l'unité (heures ou secondes, µmol/L ou mol/L), survie codée 0/1, 1/2 ou oui/non, pas d'ANOVA à deux facteurs avec une combinaison vide, corrections de p sans les comparaisons impossibles |
-| `test_no_data_lost.py` | cellule rouverte sans perdre de chiffre, collage avec cases vides et colonnes en plus, import des « NA », « 001 » et « <0,01 », table absente d'un projet, demande avant d'écraser un fichier, une copie de secours par fenêtre |
+| `test_no_data_lost.py` | cellule rouverte sans perdre de chiffre, collage avec cases vides et colonnes en plus, import des « NA », « 01 » et « <0,01 », question posée quand « 1,234 » peut se lire de deux façons, table absente d'un projet, demande avant d'écraser un fichier, une copie de secours par fenêtre |
 | `test_hostile_files.py` | projet abîmé ou piégé refusé ou réparé en le disant, archive qui sature la mémoire, fichier Prism avec DTD, valeurs infinies ou constantes, formule illisible, journal borné |
 | `test_script.py` | script Python exporté : pour chaque type de graphique, test, modèle et correction, il s'exécute, retrouve les résultats de Plotea et dessine la même figure ; aucun réglage d'un projet n'y devient du code |
 | `test_analysis_report.py` | rapport d'analyse : mêmes nombres que le panneau, données jointes conformes à leur empreinte, rien de ce qui doit rester dehors |
