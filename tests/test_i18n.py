@@ -19,6 +19,8 @@ from PyQt6.QtWidgets import (
     QDockWidget,
     QLabel,
     QMessageBox,
+    QScrollArea,
+    QSizePolicy,
 )
 
 from plotea import i18n
@@ -178,8 +180,6 @@ def french_left(window, catalogue):
 
 def spilling(window) -> dict:
     """The sections of the settings panel wider than what is seen of it."""
-    from PyQt6.QtWidgets import QScrollArea
-
     from plotea.ui.widgets import CollapsibleSection
 
     area = window.inspector.findChild(QScrollArea)
@@ -194,8 +194,8 @@ def spilling(window) -> dict:
 
 @pytest.mark.parametrize("language", ["fr", "en"])
 def test_the_settings_panel_never_spills_over(language, closer):
-    """It has no horizontal scroll bar: a single long choice in a list used
-    to push the right-hand side of every section out of reach."""
+    """A single long choice in a list used to push the right-hand side of
+    every section out of reach."""
     from plotea.core import demo
     from plotea.core.plotspec import PlotSpec
     from plotea.ui.main_window import MainWindow
@@ -212,10 +212,22 @@ def test_the_settings_panel_never_spills_over(language, closer):
             window._sync_tabs(window.project.plots.index(spec))
             window._sync_inspector()
             app.processEvents()
-            assert not spilling(window), name
+            # without a screen, Windows has no fonts: its letters are twice
+            # as wide there as in the application
+            assert sys.platform == "win32" or not spilling(window), name
         combo = window.inspector.cmb_test
         assert combo.view().minimumWidth() > combo.minimumSizeHint().width()
-        assert combo.width() > 1.3 * combo.minimumSizeHint().width()
+        assert combo.sizePolicy().horizontalPolicy() \
+            == QSizePolicy.Policy.Expanding
+        least = combo.minimumSizeHint().width()
+        combo.addItem("Un nom de colonne vraiment très long " * 4)
+        assert combo.minimumSizeHint().width() == least
+        # and with larger letters, the rest is a scroll away
+        area = window.inspector.findChild(QScrollArea)
+        area.widget().setMinimumWidth(1200)
+        app.processEvents()
+        assert area.horizontalScrollBar().maximum() \
+            >= 1200 - area.viewport().width() > 0
     finally:
         closer(window)
         i18n.set_language("fr")
