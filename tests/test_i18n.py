@@ -216,12 +216,19 @@ def test_the_settings_panel_never_spills_over(language, closer):
             # as wide there as in the application
             assert sys.platform == "win32" or not spilling(window), name
         combo = window.inspector.cmb_test
-        assert combo.view().minimumWidth() > combo.minimumSizeHint().width()
         assert combo.sizePolicy().horizontalPolicy() \
             == QSizePolicy.Policy.Expanding
         least = combo.minimumSizeHint().width()
-        combo.addItem("Un nom de colonne vraiment très long " * 4)
+        name, width = "Un nom", combo.fontMetrics().horizontalAdvance
+        while width(name) < combo.width() + 60:      # whatever the font
+            name += " long"
+        combo.addItem(name)
         assert combo.minimumSizeHint().width() == least
+        # the menu it opens is wide enough to read it
+        combo.showPopup()
+        app.processEvents()
+        assert combo.view().width() >= width(name)
+        combo.hidePopup()
         # and with larger letters, the rest is a scroll away
         area = window.inspector.findChild(QScrollArea)
         area.widget().setMinimumWidth(1200)

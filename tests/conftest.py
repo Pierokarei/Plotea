@@ -43,6 +43,9 @@ from PyQt6.QtWidgets import QApplication  # noqa: E402
 
 #: One application for the whole session; Qt allows no more.
 app = QApplication.instance() or QApplication([])
+# the style the application imposes: Windows had its own under test, which
+# nobody sees
+app.setStyle("Fusion")
 
 # Same language setup as the real application, so the tests see the dialogs
 # people actually get.

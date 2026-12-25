@@ -375,21 +375,14 @@ def let_shrink(combo: QComboBox):
 
     A single long name, of a test or of a column, used to set the width of
     the whole panel, whose right-hand side then fell off the edge. The menu
-    it opens stays wide enough to read every choice.
+    it opens takes the width of its choices by itself, in the style the
+    application imposes.
     """
     combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy
                               .AdjustToMinimumContentsLengthWithIcon)
     combo.setMinimumContentsLength(8)
     combo.setSizePolicy(QSizePolicy.Policy.Expanding,
                         QSizePolicy.Policy.Fixed)
-
-    def widen(*_):
-        view = combo.view()
-        view.setMinimumWidth(min(view.sizeHintForColumn(0) + 28, 640))
-
-    combo.model().rowsInserted.connect(widen)
-    if combo.count():
-        widen()
 
 
 class CollapsibleSection(QWidget):
